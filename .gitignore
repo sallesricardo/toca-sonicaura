@@ -1,0 +1,151 @@
+# =============================================================================
+# Toca SonicAura — .gitignore
+# Cobre: FastAPI (Python), React.js (frontend), Docker, IDEs e Sistemas Operacionais
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# Python / FastAPI
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Ambientes virtuais
+.venv/
+venv/
+ENV/
+env/
+.ENV/
+env.bak/
+venv.bak/
+
+# Ferramentas Python
+.mypy_cache/
+.pytest_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+*.cover
+.pytype/
+.pyre/
+
+# Jupyter Notebooks
+.ipynb_checkpoints
+*.ipynb
+
+# -----------------------------------------------------------------------------
+# Variáveis de ambiente
+# -----------------------------------------------------------------------------
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Manter exemplos (descomente se quiser versionar exemplos)
+# !.env.example
+
+# -----------------------------------------------------------------------------
+# React.js / Frontend (Node.js)
+# -----------------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+.pnpm-store/
+
+# Builds
+build/
+dist/
+out/
+.next/
+nuxt/
+.svelte-kit/
+.svelte/
+
+# Cache e logs
+.cache/
+*.log
+logs/
+
+# -----------------------------------------------------------------------------
+# Alembic / Banco de dados
+# -----------------------------------------------------------------------------
+# Migrações são versionadas, então NÃO ignore alembic/versions
+alembic/__pycache__/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+
+# -----------------------------------------------------------------------------
+# Docker
+# -----------------------------------------------------------------------------
+# Não ignore Dockerfile, docker-compose.yml, etc.
+# Ignore apenas volumes e dados gerados em runtime
+data/
+trash/
+musicas/
+
+# -----------------------------------------------------------------------------
+# IDEs e Editores
+# -----------------------------------------------------------------------------
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.tmp
+*.bak
+*.swp
+.project
+.classpath
+.settings/
+
+# -----------------------------------------------------------------------------
+# Sistemas Operacionais
+# -----------------------------------------------------------------------------
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# -----------------------------------------------------------------------------
+# Outros
+# -----------------------------------------------------------------------------
+*.log
+*.tmp
+*.temp
+*.orig
+*.rej
+
+# -----------------------------------------------------------------------------
+# Exceções (arquivos que devem ser versionados mesmo dentro de pastas ignoradas)
+# -----------------------------------------------------------------------------
+# !.env.example
+# !docker-compose.yml
+# !Dockerfile
