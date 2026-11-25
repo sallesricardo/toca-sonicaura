@@ -1,0 +1,48 @@
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app import crud, models
+from app.schemas import TrackRead, TrackCreate, TrackUpdate
+
+router = APIRouter(prefix="/tracks", tags=["tracks"])
+
+
+@router.get("", response_model=List[TrackRead])
+def list_tracks(
+    db: Session = Depends(get_db),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=1000),
+    artista_id: Optional[int] = Query(None),
+    album_id: Optional[int] = Query(None),
+):
+    query = db.query(models.Track)
+    if artista_id is not None:
+        query = query.filter(models.Track.artista_id == artista_id)
+    if album_id is not None:
+        query = query.filter(models.Track.album_id == album_id)
+    return query.offset(skip).limit(limit).all()
+
+
+@router.get("/{track_id}", response_model=TrackRead)
+def get_track(track_id: int, db: Session = Depends(get_db)):
+    db_track = crud.get_track(db, track_id)
+    if not db_track:
+        raise HTTPException(status_code=404, detail="Track not found")
+    return db_track
+
+
+@router.post("", response_model=TrackRead, status_code=201)
+def create_track(track_in: TrackCreate, db: Session = Depends(get_db)):
+    return crud.create_track(db, track_in)
+
+
+@router.patch("/{track_id}", response_model=TrackRead)
+def update_track(
+    track_id: int, track_in: TrackUpdate, db: Session = Depends(get_db)
+):
+    db_track = crud.update_track(db, track_id, track_in)
+    if not db_track:
+        raise HTTPException(status_code=404, detail="Track not found")
+    return db_track

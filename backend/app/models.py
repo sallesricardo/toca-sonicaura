@@ -1,0 +1,126 @@
+from datetime import datetime
+from typing import Optional
+
+from sqlalchemy import (
+    String,
+    Integer,
+    BigInteger,
+    Float,
+    DateTime,
+    ForeignKey,
+    Index,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import func
+
+from app.database import Base
+
+
+class Artist(Base):
+    __tablename__ = "artists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    nome: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    nome_normalizado: Mapped[Optional[str]] = mapped_column(
+        String(255), index=True, nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    tracks: Mapped[list["Track"]] = relationship(back_populates="artista")
+    albums: Mapped[list["Album"]] = relationship(
+        order_by=lambda: Album.id, back_populates="artista"
+    )
+
+
+class Album(Base):
+    __tablename__ = "albums"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    titulo: Mapped[str] = mapped_column(String(255), nullable=False)
+    artista_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("artists.id"), index=True, nullable=True
+    )
+    ano: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    capa_caminho: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    artista: Mapped[Optional["Artist"]] = relationship(back_populates="albums")
+    tracks: Mapped[list["Track"]] = relationship(back_populates="album")
+
+
+class Track(Base):
+    __tablename__ = "tracks"
+
+    __table_args__ = (
+        Index("ix_tracks_artista_id", "artista_id"),
+        Index("ix_tracks_album_id", "album_id"),
+        Index("ix_tracks_file_hash", "file_hash"),
+        Index("ix_tracks_partial_hash", "partial_hash"),
+        Index("ix_tracks_fingerprint", "fingerprint"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    titulo: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
+    artista_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("artists.id"), index=True, nullable=True
+    )
+    album_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("albums.id"), index=True, nullable=True
+    )
+    numero_faixa: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    genero: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    ano: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    caminho_arquivo: Mapped[str] = mapped_column(String(1000), nullable=False)
+    formato: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    tamanho_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    duracao_segundos: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+
+    file_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    partial_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    fingerprint: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+
+    duplicate_of_id: Mapped[Optional[int]] = mapped_column(
+        ForeignKey("tracks.id"), index=True, nullable=True
+    )
+    duplicate_method: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    duplicate_confidence: Mapped[Optional[float]] = mapped_column(Float, default=0.0)
+
+    trashed_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    trashed_original_path: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now()
+    )
+
+    artista: Mapped[Optional["Artist"]] = relationship(back_populates="tracks")
+    album: Mapped[Optional["Album"]] = relationship(back_populates="tracks")
+    duplicado_de: Mapped[Optional["Track"]] = relationship(
+        remote_side=[id], back_populates="duplicados"
+    )
+    duplicados: Mapped[list["Track"]] = relationship(back_populates="duplicado_de")
+
+
+class TrashedItem(Base):
+    __tablename__ = "trashed_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    track_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tracks.id"), index=True, nullable=False
+    )
+    caminho_original: Mapped[str] = mapped_column(String(1000), nullable=False)
+    caminho_trash: Mapped[str] = mapped_column(String(1000), nullable=False)
+    data_exclusao: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    track: Mapped["Track"] = relationship()
