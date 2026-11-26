@@ -3,6 +3,31 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict
 
 
+class UserBase(BaseModel):
+    username: str
+    is_active: bool = True
+
+
+class UserCreate(UserBase):
+    password: str
+
+
+class UserRead(UserBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: datetime
+
+
+class Token(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class TokenData(BaseModel):
+    username: Optional[str] = None
+
+
 class TrackBase(BaseModel):
     titulo: str
     artista_id: Optional[int] = None
@@ -39,8 +64,8 @@ class TrackRead(TrackBase):
     duplicate_of_id: Optional[int] = None
     duplicate_method: Optional[str] = None
     duplicate_confidence: Optional[float] = None
-    trashed_at: Optional[datetime] = None
-    trashed_original_path: Optional[str] = None
+    is_duplicate_resolved: bool = False
+    is_deleted: bool = False
     created_at: datetime
     updated_at: Optional[datetime] = None
 

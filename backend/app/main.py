@@ -1,21 +1,40 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base
 from app.api.routes import health, tracks
 
 import app.models  # noqa: F401  garante que os modelos estejam registrados
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Inicialização / Startup
+    Base.metadata.create_all(bind=engine)
+    yield
+    # Finalização / Shutdown
+
+
 app = FastAPI(
     title="Toca SonicAura",
-    version="0.1.0"
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+# CORS habilitado para comunicação com o frontend Next.js (e outros clientes)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(health.router, prefix="/api")
 app.include_router(tracks.router, prefix="/api")
-
-
-@app.on_event("startup")
-def on_startup() -> None:
-    Base.metadata.create_all(bind=engine)
 
 
 def main():

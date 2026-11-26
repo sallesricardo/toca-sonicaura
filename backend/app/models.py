@@ -3,9 +3,11 @@ from typing import Optional
 
 from sqlalchemy import (
     String,
+    Text,
     Integer,
     BigInteger,
     Float,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -14,6 +16,18 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.database import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    username: Mapped[str] = mapped_column(String(100), unique=True, index=True, nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
 
 
 class Artist(Base):
@@ -60,7 +74,6 @@ class Track(Base):
         Index("ix_tracks_album_id", "album_id"),
         Index("ix_tracks_file_hash", "file_hash"),
         Index("ix_tracks_partial_hash", "partial_hash"),
-        Index("ix_tracks_fingerprint", "fingerprint"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
@@ -82,18 +95,16 @@ class Track(Base):
 
     file_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
     partial_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
-    fingerprint: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
+    fingerprint: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     duplicate_of_id: Mapped[Optional[int]] = mapped_column(
         ForeignKey("tracks.id"), index=True, nullable=True
     )
     duplicate_method: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     duplicate_confidence: Mapped[Optional[float]] = mapped_column(Float, default=0.0)
+    is_duplicate_resolved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
-    trashed_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    trashed_original_path: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -119,8 +130,12 @@ class TrashedItem(Base):
     )
     caminho_original: Mapped[str] = mapped_column(String(1000), nullable=False)
     caminho_trash: Mapped[str] = mapped_column(String(1000), nullable=False)
+    acao: Mapped[str] = mapped_column(String(50), default="trashed", nullable=False)
     data_exclusao: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
+    )
+    data_restauracao: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     track: Mapped["Track"] = relationship()

@@ -16,8 +16,11 @@ def list_tracks(
     limit: int = Query(100, ge=1, le=1000),
     artista_id: Optional[int] = Query(None),
     album_id: Optional[int] = Query(None),
+    include_deleted: bool = Query(False),
 ):
     query = db.query(models.Track)
+    if not include_deleted:
+        query = query.filter(models.Track.is_deleted == False)
     if artista_id is not None:
         query = query.filter(models.Track.artista_id == artista_id)
     if album_id is not None:
@@ -28,7 +31,7 @@ def list_tracks(
 @router.get("/{track_id}", response_model=TrackRead)
 def get_track(track_id: int, db: Session = Depends(get_db)):
     db_track = crud.get_track(db, track_id)
-    if not db_track:
+    if not db_track or db_track.is_deleted:
         raise HTTPException(status_code=404, detail="Track not found")
     return db_track
 
@@ -43,6 +46,6 @@ def update_track(
     track_id: int, track_in: TrackUpdate, db: Session = Depends(get_db)
 ):
     db_track = crud.update_track(db, track_id, track_in)
-    if not db_track:
+    if not db_track or db_track.is_deleted:
         raise HTTPException(status_code=404, detail="Track not found")
     return db_track
