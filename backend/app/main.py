@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import engine, Base
-from app.api.routes import health, tracks
+from app.api.routes import health, tracks, scan, stream, auth
 
 import app.models  # noqa: F401  garante que os modelos estejam registrados
 
@@ -34,7 +34,10 @@ app.add_middleware(
 )
 
 app.include_router(health.router, prefix="/api")
+app.include_router(auth.router, prefix="/api")
 app.include_router(tracks.router, prefix="/api")
+app.include_router(scan.router, prefix="/api")
+app.include_router(stream.router, prefix="/api")
 
 
 def main():

@@ -19,13 +19,13 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Estrutura e Autenticação
 - [x] Arquitetura de banco abstrato: SQLite por padrão, alternável para PostgreSQL via `DATABASE_URL` (SQLAlchemy 2.0 + Alembic).
 - [x] Configuração centralizada de ambiente via `.env` (`pydantic-settings`).
-- [ ] Autenticação de usuários via JWT (login/senha) e controle de sessão.
+- [x] Autenticação de usuários via JWT (registro, login e `/api/auth/me`) com senhas hasheadas em `bcrypt`.
 - [ ] Endpoints completos de catálogo (`tracks`, `artists`, `albums`).
 
 ### Indexação e Streaming
-- [ ] Scan recursivo e incremental com extração de metadados via `mutagen` (`.mp3`, `.flac`, `.m4a`, `.ogg`, `.wav`).
+- [x] Scan recursivo básico com extração de metadados via `mutagen` (`.mp3`, `.flac`, `.m4a`, `.ogg`, `.wav`) e fallback inteligente.
+- [x] Streaming de áudio nativo com suporte a cabeçalho HTTP `Range` (seek).
 - [ ] Processamento assíncrono em background com endpoint de progresso (`GET /api/scan/status`).
-- [ ] Streaming de áudio nativo com suporte a cabeçalho HTTP `Range` (seek).
 - [ ] Extração e cache de capas de álbuns (`GET /api/albums/:id/cover`).
 
 ### Duplicatas e Qualidade

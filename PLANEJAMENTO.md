@@ -175,11 +175,11 @@ Ao detectar duas faixas equivalentes:
 
 ### Fase 1 — Fundação, Scan Básico e Player Inicial
 *Objetivo: Ter uma aplicação funcional que já toca música.*
-- [ ] Configuração do projeto FastAPI + SQLAlchemy 2.0 + Alembic com suporte SQLite/Postgres.
-- [ ] Autenticação básica com usuário/senha + JWT (`POST /api/auth/login`, `GET /api/auth/me`).
-- [ ] Endpoint de scan básico de diretório com `mutagen` (com fallback de tags para nome de arquivo e "Artista Desconhecido") e gravação de artistas, álbuns e faixas.
-- [ ] Endpoint de streaming com suporte a cabeçalho `Range` (`GET /api/stream/{id}`).
-- [ ] Configuração de CORS no FastAPI para comunicação com o frontend.
+- [x] Configuração do projeto FastAPI + SQLAlchemy 2.0 + Alembic com suporte SQLite/Postgres.
+- [x] Autenticação básica com usuário/senha + JWT (`POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me`).
+- [x] Endpoint de scan básico de diretório com `mutagen` (com fallback de tags para nome de arquivo e "Artista Desconhecido") e gravação de artistas, álbuns e faixas.
+- [x] Endpoint de streaming com suporte a cabeçalho `Range` (`GET /api/stream/{id}`).
+- [x] Configuração de CORS no FastAPI para comunicação com o frontend.
 - [ ] Estrutura base da SPA Next.js e player web inicial (listagem de faixas, busca simples, play/pause/seek).
 - [ ] Dockerfile e Docker Compose funcionais (serviços backend e frontend).
 

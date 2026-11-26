@@ -1,3 +1,6 @@
+import os
+import wave
+import tempfile
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app
@@ -39,3 +42,60 @@ def test_create_and_list_track():
     get_res = client.get(f"/api/tracks/{track_id}")
     assert get_res.status_code == 200
     assert get_res.json()["titulo"] == "Speak to Me"
+
+
+def test_scan_and_stream_with_range():
+    import uuid
+    unique_id = uuid.uuid4().hex[:6]
+    expected_title = f"Faixa Teste {unique_id}"
+
+    # Cria diretório temporário simulando MUSIC_DIR
+    with tempfile.TemporaryDirectory() as temp_dir:
+        # Cria arquivo WAV válido (1 segundo de silêncio)
+        track_filename = f"01 - {expected_title}.wav"
+        file_path = os.path.join(temp_dir, track_filename)
+        with wave.open(file_path, "w") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(44100)
+            f.writeframes(b"\x00\x00" * 44100)
+
+        file_size = os.path.getsize(file_path)
+        assert file_size > 0
+
+        # Dispara scan apontando para o diretório temporário
+        scan_res = client.post("/api/scan", json={"music_dir": temp_dir})
+        assert scan_res.status_code == 200
+        scan_data = scan_res.json()
+        assert scan_data["scanned"] == 1
+        assert scan_data["added"] >= 1
+        assert len(scan_data["errors"]) == 0
+
+        # Lista as faixas para pegar o track_id criado
+        tracks_res = client.get("/api/tracks")
+        assert tracks_res.status_code == 200
+        tracks = tracks_res.json()
+        matching = [t for t in tracks if t["titulo"] == expected_title]
+        assert len(matching) == 1
+        scanned_track = matching[0]
+
+        # Verifica dados extraídos / fallback
+        assert scanned_track["formato"] == "wav"
+        assert scanned_track["tamanho_bytes"] == file_size
+        assert scanned_track["duracao_segundos"] == 1.0
+        track_id = scanned_track["id"]
+
+        # Testa streaming com requisição completa
+        stream_res = client.get(f"/api/stream/{track_id}")
+        assert stream_res.status_code == 200
+        assert stream_res.headers["content-type"] == "audio/wav"
+        assert len(stream_res.content) == file_size
+
+        # Testa streaming com cabeçalho Range (Seek)
+        range_res = client.get(
+            f"/api/stream/{track_id}",
+            headers={"Range": "bytes=0-99"},
+        )
+        assert range_res.status_code == 206
+        assert range_res.headers.get("content-range") == f"bytes 0-99/{file_size}"
+        assert len(range_res.content) == 100
