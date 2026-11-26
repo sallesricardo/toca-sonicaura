@@ -1,20 +1,20 @@
 # Planejamento — Toca SonicAura
 
-**Objetivo:** Aplicação web **Toca SonicAura** para gerenciar e ouvir músicas armazenadas em um diretório local, com suporte a editar metadados, detectar duplicatas, organizar arquivos automaticamente e usar lixeira intermediária.
+**Objetivo:** Aplicação web **Toca SonicAura** para gerenciar e ouvir músicas armazenadas em um diretório local, com suporte a streaming de áudio com seek, edição de metadados, extração de capas, detecção e resolução de duplicatas, organização automática de arquivos e lixeira intermediária segura.
 
 ---
 
 ## 1. Visão do Produto
 
-O usuário aponta o aplicativo para uma pasta de músicas (ex: `/home/ricardo/Musicas`). O sistema:
+O usuário aponta o aplicativo para uma pasta de músicas (ex: `/home/ricardo/Musicas` ou `./musicas`). O sistema:
 
-1. Escaneia a pasta e indexa os arquivos em um banco de dados.
-2. Extrai e edita metadados (artista, álbum, título, gênero, ano, capa).
-3. Detecta músicas duplicadas por nome, tamanho, hash e fingerprint acústico.
-4. Permite reproduzir as músicas pelo navegador (player `<audio>` com suporte a *seek*).
-5. Organiza os arquivos no disco com base nos metadados.
-6. Move exclusões para uma lixeira intermediária antes de apagar definitivamente.
-7. Armazena tudo no banco para sugerir metadados já salvos em importações futuras.
+1. **Escaneia a pasta e indexa os arquivos** de forma incremental e assíncrona (não bloqueante), extraindo metadados e capas.
+2. **Reproduz as faixas imediatamente** pelo navegador através de um player web nativo com suporte a streaming com *seek* (HTTP `Range`).
+3. **Extrai e edita metadados** (artista da faixa, artista do álbum, álbum, título, gênero, ano, capa), gravando de volta nos arquivos de áudio.
+4. **Detecta e permite resolver duplicatas** por nome/tamanho, hash parcial/completo e fingerprint acústico (Chromaprint), sugerindo qual manter com base na qualidade/bitrate.
+5. **Organiza os arquivos no disco** com regras configuráveis e sanitização de caminhos, sempre com suporte a pré-visualização (`dry_run`).
+6. **Move exclusões para lixeira intermediária** (com `shutil.move` para suportar diferentes discos/partições) antes de qualquer exclusão definitiva.
+7. **Sugere metadados existentes** para reaproveitamento em edições e novas importações.
 
 ---
 
@@ -22,151 +22,223 @@ O usuário aponta o aplicativo para uma pasta de músicas (ex: `/home/ricardo/Mu
 
 | Decisão | Justificativa |
 |---------|---------------|
-| **Banco abstrato desde o início** | SQLAlchemy + Alembic. Começa com SQLite (arquivo único, zero config). Troca para PostgreSQL apenas alterando `DATABASE_URL` e rodando migrações. |
-| **ORM** | SQLAlchemy 2.0 — modelos em Python, portáveis entre bancos. |
-| **Migrações** | Alembic — versiona o esquema do banco. |
-| **Leitura/gravação de tags** | `mutagen` — suporta ID3, Vorbis Comments, MP4, etc. |
-| **Fingerprint acústico** | `chromaprint` / `pyacoustid` — detecta mesma música mesmo com nomes diferentes. |
-| **Streaming de áudio** | HTTP com suporte a header `Range` (permite avançar/voltar no player sem baixar tudo). |
-| **Frontend** | HTML/JS leve (ou framework mínimo). Consome a API REST do backend. |
-| **Lixeira** | Diretório `.trash/` dentro do projeto ou caminho configurável, com registro do caminho original para restauração. |
-| **Nunca apagar diretamente** | Exclusões sempre vão para a lixeira primeiro. |
+| **Banco abstrato desde o início** | SQLAlchemy 2.0 + Alembic. Começa com SQLite (arquivo único, zero config). Troca para PostgreSQL apenas alterando `DATABASE_URL` e rodando migrações. |
+| **ORM sem SQL cru** | Modelos padronizados em SQLAlchemy, portabilidade garantida. |
+| **Player e Streaming antecipados** | O core loop de ouvir música deve funcionar desde a primeira fase para entregar valor imediato. |
+| **Scan em Background & Incremental** | Scans não devem bloquear requisições HTTP. Verificação de `mtime` e `tamanho_bytes` evita reprocessar bibliotecas inteiras. Status e progresso acompanhados via endpoint/polling/SSE. |
+| **Leitura/gravação de tags** | `mutagen` — biblioteca padrão do ecossistema Python para ID3, Vorbis Comments, MP4/AAC, FLAC, etc. |
+| **Fingerprint acústico** | `chromaprint` / `pyacoustid` — guardado como campo de texto longo (`Text`), identificando faixas iguais mesmo com tags ou formatos diferentes. |
+| **Streaming de áudio** | FastAPI com suporte ao header `Range` (FileResponse / streaming chunked), permitindo seek fluido no `<audio>`. |
+| **Extração e Cache de Capas** | Capas embutidas são extraídas durante o scan e armazenadas em cache local (`./data/covers/`), evitando ler arquivos pesados de áudio a cada requisição de interface. |
+| **Movimentação segura de arquivos** | `shutil.move` em vez de `os.rename`, garantindo funcionamento correto caso a pasta de músicas e a lixeira estejam em discos/pontos de montagem distintos (`EXDEV`). |
+| **Sanitização de caminhos** | Sanitização automática de caracteres ilegais (`/`, `\`, `:`, `*`, `?`, `"`, `<`, `>`, `|`) para evitar quebras em diferentes sistemas operacionais ao organizar pastas. |
+| **Frontend** | SPA moderna em Next.js (React + TypeScript). Consome a API REST do FastAPI com suporte a streaming de áudio e CORS configurado. |
 
 ---
 
 ## 3. Stack Tecnológica
 
-- **Backend:** Python + FastAPI
-- **ORM/Banco:** SQLAlchemy 2.0 + Alembic (SQLite inicial; PostgreSQL futuro)
+- **Backend:** Python 3.11+ / FastAPI
+- **ORM & Migrações:** SQLAlchemy 2.0 + Alembic (SQLite inicial; PostgreSQL pronto para uso)
 - **Metadados de áudio:** mutagen
 - **Fingerprint:** pyacoustid / chromaprint
-- **Frontend:** HTML, CSS, JS (vanilla) — player nativo `<audio>`
-- **Containerização:** Docker + Docker Compose
-- **Variáveis de ambiente:** `.env` para `DATABASE_URL`, `MUSIC_DIR`, `TRASH_DIR`, porta, etc.
+- **Streaming:** HTTP `Range` nativo no backend
+- **Frontend:** Next.js (React / TypeScript), Tailwind CSS, player de áudio nativo HTML5/Web Audio
+- **Containerização:** Docker + Docker Compose (serviços `backend` e `frontend`)
+- **Configurações:** Variáveis de ambiente (`.env`) para `DATABASE_URL`, `MUSIC_DIR`, `TRASH_DIR`, `COVERS_DIR`, `PORT`, etc.
 
 ---
 
-## 4. Modelo de Dados (resumido)
+## 4. Modelo de Dados
 
-Tabelas principais (abstratas via SQLAlchemy):
+Tabelas principais no SQLAlchemy:
 
-- `artists` — id, nome, nome_normalizado, created_at
-- `albums` — id, título, artista_id, ano, capa_caminho
-- `tracks` — id, título, artista_id, album_id, número_faixa, gênero, ano, caminho_arquivo, formato, tamanho_bytes, duração_segundos, file_hash, partial_hash, fingerprint, duplicate_of_id, duplicate_method, duplicate_confidence, trashed_at, trashed_original_path, created_at, updated_at
-- `playlists` (fase futura) — id, nome
-- `playlist_tracks` — playlist_id, track_id, posição
-- `trashed_items` — id, track_id, caminho_original, caminho_trash, data_exclusão
+- **`users`** (Autenticação JWT):
+  - `id`: Integer (PK)
+  - `username`: String(100), unique, index
+  - `hashed_password`: String(255)
+  - `is_active`: Boolean, default=True
+  - `created_at`: DateTime
+
+- **`artists`**:
+  - `id`: Integer (PK)
+  - `nome`: String(255), index
+  - `nome_normalizado`: String(255), index (para busca case-insensitive e sem acentos)
+  - `created_at`: DateTime
+
+- **`albums`**:
+  - `id`: Integer (PK)
+  - `titulo`: String(255), index
+  - `artista_id`: ForeignKey(`artists.id`), index, nullable (artista principal do álbum)
+  - `ano`: Integer, nullable
+  - `capa_caminho`: String(500), nullable (caminho da imagem em cache ou cover.jpg externo)
+  - `created_at`: DateTime
+
+- **`tracks`**:
+  - `id`: Integer (PK)
+  - `titulo`: String(255), index
+  - `artista_id`: ForeignKey(`artists.id`), index, nullable (artista da faixa)
+  - `album_id`: ForeignKey(`albums.id`), index, nullable
+  - `numero_faixa`: Integer, nullable
+  - `genero`: String(100), nullable
+  - `ano`: Integer, nullable
+  - `caminho_arquivo`: String(1000), nullable=False (relativo ao `MUSIC_DIR`)
+  - `formato`: String(20), nullable (ex: mp3, flac)
+  - `bitrate`: Integer, nullable (kbps)
+  - `tamanho_bytes`: BigInteger, nullable
+  - `mtime`: Float, nullable (para scan incremental)
+  - `duracao_segundos`: Float, nullable
+  - `file_hash`: String(64), index, nullable (SHA-256 do arquivo)
+  - `partial_hash`: String(64), index, nullable (SHA-256 de início + fim)
+  - `fingerprint`: Text, index, nullable (Chromaprint base64 - campo longo)
+  - `duplicate_of_id`: ForeignKey(`tracks.id`), index, nullable (auto-relacionamento)
+  - `duplicate_method`: String(20), nullable (`hash`, `partial_hash`, `fingerprint`, `filename_size`)
+  - `duplicate_confidence`: Float, default=0.0
+  - `is_duplicate_resolved`: Boolean, default=False (se usuário já validou ou ignorou)
+  - `is_deleted`: Boolean, default=False, index=True (soft-delete simples)
+  - `created_at`: DateTime
+  - `updated_at`: DateTime
+
+- **`trashed_items`** (Auditoria da Lixeira):
+  - `id`: Integer (PK)
+  - `track_id`: ForeignKey(`tracks.id`), index
+  - `caminho_original`: String(1000)
+  - `caminho_trash`: String(1000)
+  - `acao`: String(50), default="trashed" (ex: trashed, restored, purged)
+  - `data_exclusao`: DateTime
+  - `data_restauracao`: DateTime, nullable
 
 ---
 
-## 5. Detecção de Duplicidade (4 camadas)
+## 5. Detecção e Resolução de Duplicidades
 
-Executada durante o scan/importação, antes de gravar no banco:
+### Camadas de Detecção
 
-| Camada | Critério | Custo | Confiabilidade |
-|--------|----------|-------|----------------|
-| 1 | Nome de arquivo + tamanho | Muito baixo | Baixa |
-| 2 | Hash parcial (SHA-256 de início + fim do arquivo) | Baixo | Média/alta |
-| 3 | Hash completo (SHA-256 do arquivo inteiro) | Médio (I/O) | Muito alta |
-| 4 | Fingerprint acústico (chromaprint) | Alto (CPU) | Alta (mesma música, formatos diferentes) |
+| Camada | Critério | Custo | Confiabilidade | Quando Executar |
+|--------|----------|-------|----------------|-----------------|
+| 1 | Nome do arquivo + tamanho exato | Quase zero | Baixa (nomes iguais podem ser versões distintas) | Scan inicial rápido |
+| 2 | Hash parcial (SHA-256 de 64KB do início + 64KB do fim) | Muito baixo | Alta para arquivos idênticos | Scan geral |
+| 3 | Hash completo (SHA-256 integral) | Médio (I/O) | Total para arquivos byte-a-byte idênticos | Confirmação da Camada 2 |
+| 4 | Fingerprint acústico (Chromaprint) | Alto (CPU) | Alta para mesma música em formatos/bitrates distintos | Processamento em background |
 
-Resultado salvo em `tracks.duplicate_of_id`, `duplicate_method` e `duplicate_confidence`.
+### Heurística para Sugestão de Original vs Duplicata
 
----
+Ao detectar duas faixas equivalentes:
+1. Preferência por formato sem perdas (`flac`, `wav` > `mp3`, `aac`).
+2. Maior bitrate (`320 kbps` > `128 kbps`).
+3. Maior quantidade de metadados preenchidos (com capa, ano, número da faixa).
+4. A faixa menos recomendada é associada como `duplicate_of_id` da de maior qualidade.
 
-## 6. Fluxos Principais
-
-### A. Importação / Scan
-1. Usuário define o diretório raiz da biblioteca.
-2. Backend percorre recursivamente pastas (`.mp3`, `.flac`, `.m4a`, `.ogg`, `.wav`).
-3. Para cada arquivo: extrai metadados com `mutagen`, calcula hash/parcial, verifica duplicidade, grava no banco.
-
-### B. Edição de Metadados
-1. Usuário edita título, artista, álbum, gênero, ano, número da faixa, capa.
-2. Backend atualiza o banco e grava as tags de volta no arquivo de áudio (`mutagen`).
-3. Se artista/álbum novo, cria registros nas tabelas respectivas.
-
-### C. Sugestão de Metadados
-Ao adicionar nova música, o backend consulta artistas/álbuns já cadastrados com nomes similares e sugere para autocompletar.
-
-### D. Organização de Arquivos
-1. Regra configurável: `{Artista}/{Álbum}/{Número} - {Título}.{ext}`
-2. `dry_run=true` preview: mostra de onde → para onde.
-3. Execução real: move arquivos no disco e atualiza `caminho_arquivo` no banco.
-
-### E. Lixeira (Trash)
-1. `DELETE` move arquivo para `trash/<timestamp>_<nome>` e registra caminho original.
-2. `GET /api/trash` lista itens restauráveis.
-3. `POST /api/trash/:id/restore` move de volta.
-4. `DELETE /api/trash/:id` exclui permanente.
+### Resolução pelo Usuário
+- O usuário pode acessar a tela de duplicatas e decidir:
+  - **Manter Recomendada & Mover Outra para Lixeira**: move a duplicata para a lixeira.
+  - **Inverter**: definir a outra como principal.
+  - **Ignorar (Falso Positivo)**: marca como resolvido mantendo ambas no catálogo.
 
 ---
 
-## 7. Plano de Implementação por Fases
+## 6. Fluxos de Funcionamento
 
-### Fase 1 — Fundação e banco abstrato (1-2 semanas)
-- [ ] Projeto FastAPI + SQLAlchemy 2.0 + Alembic.
-- [ ] `DATABASE_URL` via `.env` (padrão: SQLite).
-- [ ] Modelos: `artists`, `albums`, `tracks`.
-- [ ] Endpoint para definir diretório raiz da biblioteca.
-- [ ] Scan recursivo de pastas e indexação no banco.
-- [ ] Endpoint `GET /api/tracks`.
-- [ ] Dockerfile com suporte a SQLite/PostgreSQL.
+### A. Scan Incremental e Não-Bloqueante
+1. O usuário aciona a varredura (`POST /api/scan`). O backend responde imediatamente com um ID de tarefa.
+2. Em background, o sistema percorre o `MUSIC_DIR` (`.mp3`, `.flac`, `.m4a`, `.ogg`, `.wav`).
+3. Para cada arquivo, verifica se o caminho já existe e se o `mtime` / `tamanho_bytes` mudaram:
+   - Se inalterado: pula reindexação pesada.
+   - Se novo ou alterado: extrai metadados via `mutagen`.
+   - **Regra de Fallback para tags ausentes:** Se o arquivo não possuir tags de título, utiliza o nome limpo do arquivo; se não houver artista ou álbum, associa automaticamente a "Artista Desconhecido" e "Álbum Desconhecido".
+   - Extrai capa para `./data/covers/`, calcula hashes e atualiza o banco.
+4. O frontend consulta `GET /api/scan/status` para exibir barra de progresso.
 
-### Fase 2 — Detecção de duplicidade por hash (1 semana)
-- [ ] SHA-256 completo e parcial (início + fim do arquivo).
-- [ ] Verificação de duplicidade no scan.
-- [ ] Colunas: `file_hash`, `partial_hash`, `duplicate_of_id`, `duplicate_method`, `duplicate_confidence`.
-- [ ] Endpoint `GET /api/duplicates`.
+### B. Streaming e Player
+1. `GET /api/stream/{track_id}` atende requisições HTTP com cabeçalho `Range: bytes=start-end`.
+2. O player nativo HTML5 avança e retrocede instantaneamente em qualquer ponto da faixa sem baixar todo o arquivo.
 
-### Fase 3 — Fingerprint acústico (opcional, 1 semana)
-- [ ] Integração `pyacoustid` / `chromaprint`.
-- [ ] Gerar fingerprint para tracks novos e existentes.
-- [ ] Detecção de mesma música com nomes diferentes.
+### C. Edição de Metadados e Sugestões
+1. O usuário altera tags no frontend e envia `PATCH /api/tracks/{id}/metadata`.
+2. O backend atualiza o banco de dados e grava as tags físicas no arquivo usando `mutagen`.
+3. Ao cadastrar novos arquivos ou editar, `GET /api/suggestions` sugere artistas e álbuns já presentes na base com correspondência aproximada.
 
-### Fase 4 — Edição de metadados e sugestões (1-2 semanas)
-- [ ] `PATCH /api/tracks/:id/metadata` — edita banco e grava tags no arquivo.
-- [ ] Suporte a capa de álbum (embutida ou `cover.jpg`).
-- [ ] `GET /api/suggestions?artist=...&album=...` — sugestões de metadados já salvos.
+### D. Organização de Arquivos com Sanitização
+1. Regra configurável: `{Artista}/{Álbum}/{Número} - {Título}.{ext}`.
+2. O sistema sanitiza caracteres incompatíveis (`/`, `:`, `?`, etc.) no nome de pastas e arquivos.
+3. `POST /api/organize?dry_run=true`: retorna simulação de `de -> para` e alerta eventuais colisões de nome.
+4. Confirmação do usuário (`POST /api/organize?dry_run=false`): move os arquivos no disco (`shutil.move`) e atualiza os caminhos no banco em uma transação segura.
 
-### Fase 5 — Organização automática de arquivos (1 semana)
-- [ ] Regra de nomeação configurável.
-- [ ] `POST /api/organize?dry_run=true` — preview.
-- [ ] Execução real: move arquivos e atualiza banco.
+### E. Lixeira Segura
+1. Exclusão: `DELETE /api/tracks/{id}` move o arquivo para `{TRASH_DIR}/{timestamp}_{nome_original}` usando `shutil.move` e marca o registro.
+2. Restauração: `POST /api/trash/{id}/restore` move o arquivo de volta ao seu caminho original (recriando diretórios pai caso tenham sido removidos).
+3. Exclusão definitiva: `DELETE /api/trash/{id}` apaga fisicamente o arquivo do disco e remove o registro do banco.
 
-### Fase 6 — Lixeira intermediária (1 semana)
-- [ ] Diretório `trash/` com registro de caminho original.
-- [ ] `DELETE` move para lixeira (soft delete no disco).
-- [ ] `GET /api/trash`, `POST /api/trash/:id/restore`, `DELETE /api/trash/:id`.
+---
 
-### Fase 7 — Frontend e player (1-2 semanas)
-- [ ] Interface para navegar artistas, álbuns, faixas.
-- [ ] `<audio>` com suporte a `Range` (seek).
-- [ ] Busca por título/artista/álbum.
-- [ ] Telas de duplicatas e lixeira.
-- [ ] Botões para editar metadados e organizar pasta.
+## 7. Cronograma Revisado por Fases
+
+### Fase 1 — Fundação, Scan Básico e Player Inicial
+*Objetivo: Ter uma aplicação funcional que já toca música.*
+- [ ] Configuração do projeto FastAPI + SQLAlchemy 2.0 + Alembic com suporte SQLite/Postgres.
+- [ ] Autenticação básica com usuário/senha + JWT (`POST /api/auth/login`, `GET /api/auth/me`).
+- [ ] Endpoint de scan básico de diretório com `mutagen` (com fallback de tags para nome de arquivo e "Artista Desconhecido") e gravação de artistas, álbuns e faixas.
+- [ ] Endpoint de streaming com suporte a cabeçalho `Range` (`GET /api/stream/{id}`).
+- [ ] Configuração de CORS no FastAPI para comunicação com o frontend.
+- [ ] Estrutura base da SPA Next.js e player web inicial (listagem de faixas, busca simples, play/pause/seek).
+- [ ] Dockerfile e Docker Compose funcionais (serviços backend e frontend).
+
+### Fase 2 — Scan Incremental & Background Tasks
+*Objetivo: Escalar para grandes bibliotecas sem timeouts.*
+- [ ] Execução assíncrona do scan (`BackgroundTasks` / Threading).
+- [ ] Endpoint de status do scan (`GET /api/scan/status`) para acompanhar progresso.
+- [ ] Otimização incremental por `mtime` e `tamanho_bytes` para não reprocessar arquivos idênticos.
+- [ ] Detecção de arquivos órfãos (arquivos removidos ou renomeados fora do app).
+
+### Fase 3 — Detecção e Resolução de Duplicatas
+*Objetivo: Limpar a biblioteca com precisão.*
+- [ ] Cálculo de hash parcial (SHA-256 início + fim) e hash completo.
+- [ ] Integração com `chromaprint` / `pyacoustid` com armazenamento em campo `Text`.
+- [ ] Algoritmo de recomendação de faixa original (prioridade por formato/bitrate).
+- [ ] Endpoints e tela para listar e resolver duplicatas (manter recomendada, inverter ou ignorar).
+
+### Fase 4 — Edição de Metadados e Capas
+*Objetivo: Gerenciar tags e identidade visual da coleção.*
+- [ ] Endpoint `PATCH /api/tracks/{id}/metadata` com gravação física via `mutagen`.
+- [ ] Extração de capas embutidas para diretório de cache (`./data/covers/`) e endpoint `GET /api/albums/{id}/cover`.
+- [ ] Suporte a capa externa (`cover.jpg` / `folder.jpg`).
+- [ ] Endpoint de sugestões (`GET /api/suggestions`) para autocompletar nomes de artistas e álbuns.
+
+### Fase 5 — Lixeira Intermediária e Organização de Arquivos
+*Objetivo: Gerenciamento de arquivos no disco sem risco de perda.*
+- [ ] Lixeira intermediária usando `shutil.move` para suportar volumes/partições diferentes.
+- [ ] Endpoints de lixeira: listagem, restauração e exclusão permanente.
+- [ ] Organização automática com regras configuráveis, sanitização de caminhos e prevenção de sobrescrita.
+- [ ] Suporte obrigatório a `dry_run=true` com preview de alterações antes da execução.
+
+### Fase 6 — Interface Completa, Auditoria e Polimento
+*Objetivo: Experiência de usuário fluida e completa.*
+- [ ] Interface moderna e responsiva (navegação por Artistas, Álbuns, Faixas, Lixeira e Duplicatas).
+- [ ] Player com fila de reprodução, controle de volume persistente e atalhos de teclado.
+- [ ] Registro de auditoria de logins e ações administrativas dos usuários.
+- [ ] Tratamento de erros elegante e feedback visual de ações em massa.
 
 ---
 
 ## 8. Critérios de Aceitação (MVP)
 
-- [ ] Rodar com `docker compose up` usando SQLite por padrão.
-- [ ] Adicionar pasta de músicas e ver listagem no navegador.
-- [ ] Ouvir uma música pelo player web (play/pause/volume/progresso).
-- [ ] Detectar pelo menos um duplicado por hash parcial.
-- [ ] Editar metadados de uma faixa e ver a tag gravada no arquivo.
-- [ ] Mover um arquivo para a lixeira e restaurá-lo.
-- [ ] Trocar `DATABASE_URL` para PostgreSQL e rodar migrações sem alterar código Python.
+- [ ] Executar com `docker compose up` utilizando SQLite por padrão.
+- [ ] Apontar uma pasta de músicas, realizar o scan e visualizar as faixas indexadas.
+- [ ] Ouvir qualquer música no navegador com suporte a seek em qualquer ponto da faixa.
+- [ ] Identificar duplicatas por hash parcial/completo e exibir sugestão de melhor qualidade.
+- [ ] Editar os metadados de uma faixa e verificar que o arquivo físico no disco foi atualizado.
+- [ ] Enviar um arquivo para a lixeira e restaurá-lo com sucesso para o caminho original.
+- [ ] Alternar `DATABASE_URL` para PostgreSQL e rodar as migrações Alembic com zero alterações de código.
 
 ---
 
 ## 9. Riscos e Mitigações
 
-| Risco | Mitigação |
-|-------|-----------|
-| Arquivos movidos/renomeados fora do app | Caminhos no banco ficam desatualizados; adicionar opção de "rescan" para corrigir caminhos órfãos. |
-| Fingerprint lento | Executar em background (task queue) para não travar a API. |
-| Troca de banco quebrando queries | Usar apenas ORM/Alchemy; evitar SQL cru. |
-| Perda de dados na organização | Sempre `dry_run` antes de executar; manter backup da pasta antes de mover em massa. |
-
----
+| Risco | Impacto | Mitigação |
+|-------|---------|-----------|
+| **Scan e fingerprint lentos** | Alto | Executar em segundo plano com acompanhamento de progresso; usar scan incremental via `mtime`. |
+| **Fingerprint truncado no banco** | Alto | Definir coluna `fingerprint` como `Text` no SQLAlchemy e migração Alembic. |
+| **Falha ao mover arquivos entre partições** | Médio | Utilizar `shutil.move` em vez de `os.rename`. |
+| **Caracteres inválidos no nome de arquivos** | Médio | Sanitizar rigorosamente os metadados antes de gerar nomes de arquivos e pastas. |
+| **Sobrescrita na organização de arquivos** | Crítico | Verificação prévia de colisão de nomes e exigência de confirmação após `dry_run`. |
+| **Perda de conexão durante scan longo** | Baixo | Estado do scan armazenado na aplicação, permitindo re-conexão do frontend a qualquer momento. |
