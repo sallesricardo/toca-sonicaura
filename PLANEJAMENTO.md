@@ -180,7 +180,7 @@ Ao detectar duas faixas equivalentes:
 - [x] Endpoint de scan básico de diretório com `mutagen` (com fallback de tags para nome de arquivo e "Artista Desconhecido") e gravação de artistas, álbuns e faixas.
 - [x] Endpoint de streaming com suporte a cabeçalho `Range` (`GET /api/stream/{id}`).
 - [x] Configuração de CORS no FastAPI para comunicação com o frontend.
-- [ ] Estrutura base da SPA Next.js e player web inicial (listagem de faixas, busca simples, play/pause/seek).
+- [x] Estrutura base da SPA Next.js e player web inicial (listagem de faixas, busca simples, play/pause/seek).
 - [ ] Dockerfile e Docker Compose funcionais (serviços backend e frontend).
 
 ### Fase 2 — Scan Incremental & Background Tasks

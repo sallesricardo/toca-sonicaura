@@ -1,0 +1,26 @@
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: sqlite:////app/data/catalog.db
+      MUSIC_DIR: /app/musicas
+      TRASH_DIR: /app/trash
+      COVERS_DIR: /app/data/covers
+      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+    volumes:
+      # Sua biblioteca de músicas (altere o caminho da esquerda)
+      - ${MUSIC_HOST_DIR:-./musicas}:/app/musicas
+      - ./data/backend:/app/data
+      - ./data/trash:/app/trash
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend

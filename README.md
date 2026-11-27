@@ -40,7 +40,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 
 ### Segurança e Interface
 - [ ] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos) e restauração segura.
-- [ ] Frontend SPA em Next.js (React + TypeScript) com player nativo `<audio>`.
+- [x] Frontend inicial em Next.js (React + TypeScript): lista de faixas, busca, botão de scan e player nativo `<audio>` (play/pause/seek/volume/anterior/próxima). Interface completa fica para a Fase 6.
 
 ---
 
@@ -90,6 +90,17 @@ uvicorn app.main:app --reload
 
 Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 
+### Frontend (Next.js)
+
+```bash
+cd frontend
+cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
+npm install
+npm run dev
+```
+
+Abra `http://localhost:3000`, clique em **Escanear biblioteca** e toque uma faixa.
+
 ### Com Docker
 
 ```bash
@@ -108,6 +119,7 @@ docker compose up --build
 | `COVERS_DIR` | `./data/covers` | Diretório de cache para capas extraídas. |
 | `PORT` | `8000` | Porta do servidor backend. |
 | `DEBUG` | `false` | Ativa recarregamento automático e logs detalhados. |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origens permitidas no CORS, separadas por vírgula. |
 
 ---
 
@@ -119,7 +131,7 @@ docker compose up --build
 | `GET` | `/api/auth/me` | Retorna dados do usuário autenticado |
 | `POST` | `/api/scan` | Dispara o scan incremental da biblioteca em background |
 | `GET` | `/api/scan/status` | Retorna o progresso e estatísticas do scan atual |
-| `GET` | `/api/tracks` | Lista faixas indexadas com paginação e filtros |
+| `GET` | `/api/tracks` | Lista faixas indexadas com paginação e filtros (`q` busca em título, artista e álbum) |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |
 | `GET` | `/api/albums/{id}/cover` | Retorna a capa do álbum em cache |
 | `GET` | `/api/duplicates` | Lista grupos de duplicatas detectadas |
