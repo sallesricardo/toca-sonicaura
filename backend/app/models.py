@@ -10,7 +10,6 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
-    Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -69,13 +68,6 @@ class Album(Base):
 class Track(Base):
     __tablename__ = "tracks"
 
-    __table_args__ = (
-        Index("ix_tracks_artista_id", "artista_id"),
-        Index("ix_tracks_album_id", "album_id"),
-        Index("ix_tracks_file_hash", "file_hash"),
-        Index("ix_tracks_partial_hash", "partial_hash"),
-    )
-
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     titulo: Mapped[str] = mapped_column(String(255), index=True, nullable=False)
     artista_id: Mapped[Optional[int]] = mapped_column(
@@ -119,6 +111,14 @@ class Track(Base):
         remote_side=[id], back_populates="duplicados"
     )
     duplicados: Mapped[list["Track"]] = relationship(back_populates="duplicado_de")
+
+    @property
+    def artista_nome(self) -> Optional[str]:
+        return self.artista.nome if self.artista else None
+
+    @property
+    def album_titulo(self) -> Optional[str]:
+        return self.album.titulo if self.album else None
 
 
 class TrashedItem(Base):

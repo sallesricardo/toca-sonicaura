@@ -62,6 +62,8 @@ class TrackRead(TrackBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    artista_nome: Optional[str] = None
+    album_titulo: Optional[str] = None
     file_hash: Optional[str] = None
     partial_hash: Optional[str] = None
     fingerprint: Optional[str] = None

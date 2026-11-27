@@ -17,9 +17,6 @@ dependencies = [
     "bcrypt>=4.0.0",
 ]
 
-[project.scripts]
-toca-sonicaura = "app.main:main"
-
 [dependency-groups]
 dev = [
     "pytest>=8.2.0",

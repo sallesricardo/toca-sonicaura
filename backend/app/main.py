@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.config import get_settings
 from app.database import engine, Base
 from app.api.routes import health, tracks, scan, stream, auth
 
@@ -25,8 +26,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
+        o.strip() for o in get_settings().CORS_ORIGINS.split(",") if o.strip()
     ],
     allow_credentials=True,
     allow_methods=["*"],
@@ -45,6 +45,7 @@ def main():
     from app.config import get_settings
 
     settings = get_settings()
+    print(f"Port: {settings.PORT}")
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",

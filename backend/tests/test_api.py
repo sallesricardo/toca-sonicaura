@@ -99,3 +99,40 @@ def test_scan_and_stream_with_range():
         assert range_res.status_code == 206
         assert range_res.headers.get("content-range") == f"bytes 0-99/{file_size}"
         assert len(range_res.content) == 100
+
+
+def test_list_tracks_search_and_names():
+    import uuid
+    from app.database import SessionLocal
+    from app import models
+
+    tag = uuid.uuid4().hex[:8]
+    db = SessionLocal()
+    try:
+        artista = models.Artist(nome=f"Banda {tag}", nome_normalizado=f"banda {tag}")
+        db.add(artista)
+        db.flush()
+        album = models.Album(titulo=f"Disco {tag}", artista_id=artista.id)
+        db.add(album)
+        db.flush()
+        db.add(
+            models.Track(
+                titulo=f"Musica {tag}",
+                artista_id=artista.id,
+                album_id=album.id,
+                caminho_arquivo=f"x/{tag}.mp3",
+            )
+        )
+        db.commit()
+    finally:
+        db.close()
+
+    for termo in (f"musica {tag}", f"BANDA {tag}", f"disco {tag}"):
+        res = client.get("/api/tracks", params={"q": termo})
+        assert res.status_code == 200
+        data = res.json()
+        assert len(data) == 1, termo
+        assert data[0]["artista_nome"] == f"Banda {tag}"
+        assert data[0]["album_titulo"] == f"Disco {tag}"
+
+    assert client.get("/api/tracks", params={"q": f"inexistente-{tag}"}).json() == []
