@@ -41,6 +41,7 @@ class TrackBase(BaseModel):
     ano: Optional[int] = None
     caminho_arquivo: str
     formato: Optional[str] = None
+    bitrate: Optional[int] = None
     tamanho_bytes: Optional[int] = None
     duracao_segundos: Optional[float] = None
 
@@ -72,6 +73,7 @@ class TrackRead(TrackBase):
     duplicate_confidence: Optional[float] = None
     is_duplicate_resolved: bool = False
     is_deleted: bool = False
+    is_missing: bool = False
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -80,11 +82,22 @@ class ScanRequest(BaseModel):
     music_dir: Optional[str] = None
 
 
-class ScanResponse(BaseModel):
-    scanned: int
-    added: int
-    updated: int
+class ScanStatus(BaseModel):
+    id: Optional[str] = None
+    state: str  # idle | running | completed | failed
+    music_dir: Optional[str] = None
+    total: int = 0
+    processed: int = 0
+    added: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    missing: int = 0
+    error_count: int = 0
     errors: List[str] = []
+    current_file: Optional[str] = None
+    fatal_error: Optional[str] = None
+    started_at: Optional[datetime] = None
+    finished_at: Optional[datetime] = None
 
 
 class HealthRead(BaseModel):

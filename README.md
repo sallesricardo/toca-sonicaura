@@ -25,7 +25,8 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Indexação e Streaming
 - [x] Scan recursivo básico com extração de metadados via `mutagen` (`.mp3`, `.flac`, `.m4a`, `.ogg`, `.wav`) e fallback inteligente.
 - [x] Streaming de áudio nativo com suporte a cabeçalho HTTP `Range` (seek).
-- [ ] Processamento assíncrono em background com endpoint de progresso (`GET /api/scan/status`).
+- [x] Processamento assíncrono em background com endpoint de progresso (`GET /api/scan/status`).
+- [x] Scan incremental (`mtime` + tamanho) e detecção de arquivos órfãos (`is_missing`).
 - [ ] Extração e cache de capas de álbuns (`GET /api/albums/:id/cover`).
 
 ### Duplicatas e Qualidade
@@ -90,6 +91,9 @@ uvicorn app.main:app --reload
 
 Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 
+> O estado do scan fica na memória do processo: rode o uvicorn com um único worker (o padrão).
+> Se você já tem um banco, rode `alembic upgrade head` para criar as colunas `mtime`, `bitrate` e `is_missing`.
+
 ### Frontend (Next.js)
 
 ```bash
@@ -129,8 +133,8 @@ docker compose up --build
 |--------|---------|-----------|
 | `POST` | `/api/auth/login` | Autenticação de usuário com geração de token JWT |
 | `GET` | `/api/auth/me` | Retorna dados do usuário autenticado |
-| `POST` | `/api/scan` | Dispara o scan incremental da biblioteca em background |
-| `GET` | `/api/scan/status` | Retorna o progresso e estatísticas do scan atual |
+| `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |
+| `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |
 | `GET` | `/api/tracks` | Lista faixas indexadas com paginação e filtros (`q` busca em título, artista e álbum) |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |
 | `GET` | `/api/albums/{id}/cover` | Retorna a capa do álbum em cache |

@@ -27,7 +27,9 @@ def list_tracks(
         .options(joinedload(models.Track.artista), joinedload(models.Track.album))
     )
     if not include_deleted:
-        query = query.filter(models.Track.is_deleted == False)
+        query = query.filter(
+            models.Track.is_deleted == False, models.Track.is_missing == False
+        )
     if artista_id is not None:
         query = query.filter(models.Track.artista_id == artista_id)
     if album_id is not None:

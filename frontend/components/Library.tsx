@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  fetchScanStatus,
   fetchTracks,
   formatTime,
-  triggerScan,
-  type ScanResult,
+  startScan,
+  type ScanStatus,
   type Track,
 } from "@/lib/api";
 import Player from "./Player";
@@ -17,8 +18,10 @@ export default function Library() {
   const [error, setError] = useState<string | null>(null);
   const [currentId, setCurrentId] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [scanning, setScanning] = useState(false);
-  const [scanMsg, setScanMsg] = useState<string | null>(null);
+  const [scan, setScan] = useState<ScanStatus | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
+  // Só mostra o resumo de um scan que acompanhamos nesta sessão (não um antigo)
+  const [showScanResult, setShowScanResult] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   // Busca com debounce; cancela requisições antigas
@@ -66,22 +69,53 @@ export default function Library() {
     if (next) play(next);
   };
 
+  const scanning = scan?.state === "running";
+
+  // Ao abrir a página, retoma o acompanhamento se já houver um scan rodando
+  useEffect(() => {
+    fetchScanStatus()
+      .then((st) => {
+        if (st.state === "running") {
+          setScan(st);
+          setShowScanResult(true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Polling enquanto o scan roda; atualiza a lista periodicamente e ao terminar
+  useEffect(() => {
+    if (!scanning) return;
+    let ticks = 0;
+    const timer = setInterval(async () => {
+      try {
+        const st = await fetchScanStatus();
+        setScan(st);
+        ticks += 1;
+        if (st.state !== "running") {
+          setReloadKey((k) => k + 1);
+        } else if (ticks % 2 === 0) {
+          setReloadKey((k) => k + 1);
+        }
+      } catch {
+        setScanError("Conexão com o backend perdida durante o scan.");
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [scanning]);
+
   async function handleScan() {
-    setScanning(true);
-    setScanMsg(null);
+    setScanError(null);
+    setShowScanResult(true);
     try {
-      const r: ScanResult = await triggerScan();
-      setScanMsg(
-        `${r.scanned} arquivos lidos · ${r.added} novos · ${r.updated} atualizados` +
-          (r.errors.length ? ` · ${r.errors.length} erros` : ""),
-      );
-      setReloadKey((k) => k + 1);
+      setScan(await startScan());
     } catch (e) {
-      setScanMsg(e instanceof Error ? e.message : "Falha ao escanear.");
-    } finally {
-      setScanning(false);
+      setScanError(e instanceof Error ? e.message : "Falha ao escanear.");
     }
   }
+
+  const pct =
+    scan && scan.total > 0 ? Math.round((scan.processed / scan.total) * 100) : 0;
 
   return (
     <div className="flex h-dvh flex-col bg-zinc-950 text-zinc-100">
@@ -106,10 +140,45 @@ export default function Library() {
             {scanning ? "Escaneando…" : "Escanear biblioteca"}
           </button>
         </div>
-        {scanMsg && (
-          <p className="mx-auto max-w-5xl px-4 pb-2 text-xs text-zinc-400" role="status">
-            {scanMsg}
-          </p>
+        {(scanError || (showScanResult && scan && scan.state !== "idle")) && (
+          <div className="mx-auto max-w-5xl px-4 pb-3" role="status">
+            {scanError ? (
+              <p className="text-xs text-red-400">{scanError}</p>
+            ) : scan?.state === "running" ? (
+              <>
+                <div
+                  className="h-1.5 overflow-hidden rounded-full bg-white/10"
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={pct}
+                  aria-label="Progresso do scan"
+                >
+                  <div
+                    className="h-full bg-emerald-400 transition-[width] duration-300"
+                    style={{ width: `${scan.total ? pct : 5}%` }}
+                  />
+                </div>
+                <p className="mt-1 truncate text-xs text-zinc-400">
+                  {scan.total
+                    ? `Escaneando ${scan.processed}/${scan.total}`
+                    : "Procurando arquivos…"}
+                  {scan.current_file ? ` · ${scan.current_file}` : ""}
+                </p>
+              </>
+            ) : scan?.state === "failed" ? (
+              <p className="text-xs text-red-400">
+                O scan falhou: {scan.fatal_error ?? "erro desconhecido"}
+              </p>
+            ) : scan ? (
+              <p className="text-xs text-zinc-400">
+                Scan concluído · {scan.total} arquivos · {scan.added} novos ·{" "}
+                {scan.updated} atualizados · {scan.unchanged} inalterados
+                {scan.missing ? ` · ${scan.missing} ausentes` : ""}
+                {scan.error_count ? ` · ${scan.error_count} erros` : ""}
+              </p>
+            ) : null}
+          </div>
         )}
       </header>
 
@@ -127,7 +196,9 @@ export default function Library() {
             <p className="p-6 text-center text-sm text-zinc-500">Carregando…</p>
           ) : tracks.length === 0 ? (
             <p className="p-6 text-center text-sm text-zinc-500">
-              {query
+              {scanning
+                ? "Indexando sua biblioteca… as faixas aparecem aqui em instantes."
+                : query
                 ? "Nenhuma faixa encontrada para essa busca."
                 : "Nenhuma faixa indexada ainda. Coloque músicas em MUSIC_DIR e clique em “Escanear biblioteca”."}
             </p>

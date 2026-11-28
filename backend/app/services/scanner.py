@@ -92,7 +92,9 @@ def extract_metadata(file_path: str) -> Dict[str, Any]:
         "ano": None,
         "formato": ext.lstrip("."),
         "duracao_segundos": None,
+        "bitrate": None,
         "tamanho_bytes": os.path.getsize(file_path),
+        "mtime": os.path.getmtime(file_path),
     }
 
     try:
@@ -105,6 +107,9 @@ def extract_metadata(file_path: str) -> Dict[str, Any]:
             if hasattr(audio, "info") and audio.info:
                 if hasattr(audio.info, "length") and audio.info.length:
                     data["duracao_segundos"] = round(float(audio.info.length), 2)
+                bitrate = getattr(audio.info, "bitrate", None)
+                if bitrate:
+                    data["bitrate"] = int(round(bitrate / 1000))
 
             # Tags ID3 / Vorbis Comments / MP4
             if hasattr(audio, "tags") and audio.tags:
@@ -155,7 +160,45 @@ def extract_metadata(file_path: str) -> Dict[str, Any]:
     return data
 
 
-def scan_directory(db: Session, base_dir: str) -> Dict[str, Any]:
+def _resolve_saved_path(saved_path: str, music_dir: str) -> str:
+    """Caminho absoluto de uma faixa a partir do valor salvo no banco."""
+    if os.path.isabs(saved_path):
+        return saved_path
+    return os.path.normpath(os.path.join(music_dir, saved_path))
+
+
+def _is_inside(path: str, base: str) -> bool:
+    try:
+        return os.path.commonpath([path, base]) == base
+    except ValueError:  # discos diferentes (Windows)
+        return False
+
+
+def _list_audio_files(base_dir: str) -> List[str]:
+    found: List[str] = []
+    for root, _, files in os.walk(base_dir):
+        for file in sorted(files):
+            if Path(file).suffix.lower() in SUPPORTED_EXTENSIONS:
+                found.append(os.path.join(root, file))
+    found.sort()
+    return found
+
+
+def scan_directory(
+    db: Session,
+    base_dir: str,
+    progress: Optional[Any] = None,
+) -> Dict[str, Any]:
+    """Escaneia `base_dir` de forma incremental.
+
+    - Arquivos novos ou alterados (mtime/tamanho) são lidos e gravados.
+    - Arquivos inalterados são pulados sem abrir o áudio.
+    - Faixas cujo arquivo sumiu do disco (dentro de `base_dir`) ficam `is_missing`;
+      se o arquivo voltar, a marca é removida.
+
+    `progress` é opcional: qualquer objeto com os métodos `set_total`, `step`,
+    `file_done` e `add_error` (ver `scan_manager.ScanState`).
+    """
     from app.config import get_settings
 
     if not os.path.exists(base_dir):
@@ -165,81 +208,108 @@ def scan_directory(db: Session, base_dir: str) -> Dict[str, Any]:
     configured_music_dir = os.path.abspath(settings.MUSIC_DIR)
     abs_base_dir = os.path.abspath(base_dir)
 
-    total_scanned = 0
-    added_count = 0
-    updated_count = 0
+    files = _list_audio_files(abs_base_dir)
+    if progress:
+        progress.set_total(len(files))
+
+    # Índice do que já existe no banco: caminho salvo -> faixa
+    existing_by_path = {t.caminho_arquivo: t for t in db.query(models.Track).all()}
+
+    seen_saved_paths = set()
+    added = updated = unchanged = 0
     errors: List[str] = []
 
-    for root, _, files in os.walk(abs_base_dir):
-        for file in sorted(files):
-            ext = Path(file).suffix.lower()
-            if ext not in SUPPORTED_EXTENSIONS:
-                continue
+    for full_path in files:
+        # Salva caminho relativo ao MUSIC_DIR configurado se estiver dentro dele,
+        # ou caminho absoluto caso esteja em diretório externo
+        if _is_inside(full_path, configured_music_dir):
+            saved_path = os.path.relpath(full_path, configured_music_dir)
+        else:
+            saved_path = full_path
+        seen_saved_paths.add(saved_path)
 
-            full_path = os.path.join(root, file)
-            total_scanned += 1
+        outcome = "unchanged"
+        try:
+            existing = existing_by_path.get(saved_path)
+            if existing is not None and not existing.is_missing:
+                st = os.stat(full_path)
+                if (
+                    existing.mtime is not None
+                    and abs(existing.mtime - st.st_mtime) < 1e-6
+                    and existing.tamanho_bytes == st.st_size
+                ):
+                    unchanged += 1
+                    if progress:
+                        progress.step(full_path, "unchanged")
+                    continue
 
-            try:
-                # Salva caminho relativo ao MUSIC_DIR configurado se estiver dentro dele,
-                # ou caminho absoluto caso esteja em diretório externo
-                try:
-                    rel_to_configured = os.path.relpath(full_path, configured_music_dir)
-                    if not rel_to_configured.startswith(".."):
-                        saved_path = rel_to_configured
-                    else:
-                        saved_path = full_path
-                except ValueError:
-                    saved_path = full_path
+            meta = extract_metadata(full_path)
+            artist = get_or_create_artist(db, meta["artista"])
+            album = get_or_create_album(db, meta["album"], artist.id, meta["ano"])
 
-                meta = extract_metadata(full_path)
-
-                artist = get_or_create_artist(db, meta["artista"])
-                album = get_or_create_album(db, meta["album"], artist.id, meta["ano"])
-
-                existing_track = (
-                    db.query(models.Track)
-                    .filter(models.Track.caminho_arquivo == saved_path)
-                    .first()
+            if existing is not None:
+                existing.titulo = meta["titulo"]
+                existing.artista_id = artist.id
+                existing.album_id = album.id
+                existing.numero_faixa = meta["numero_faixa"]
+                existing.genero = meta["genero"]
+                existing.ano = meta["ano"]
+                existing.formato = meta["formato"]
+                existing.bitrate = meta["bitrate"]
+                existing.tamanho_bytes = meta["tamanho_bytes"]
+                existing.mtime = meta["mtime"]
+                existing.duracao_segundos = meta["duracao_segundos"]
+                existing.is_missing = False
+                updated += 1
+                outcome = "updated"
+            else:
+                new_track = models.Track(
+                    titulo=meta["titulo"],
+                    artista_id=artist.id,
+                    album_id=album.id,
+                    numero_faixa=meta["numero_faixa"],
+                    genero=meta["genero"],
+                    ano=meta["ano"],
+                    caminho_arquivo=saved_path,
+                    formato=meta["formato"],
+                    bitrate=meta["bitrate"],
+                    tamanho_bytes=meta["tamanho_bytes"],
+                    mtime=meta["mtime"],
+                    duracao_segundos=meta["duracao_segundos"],
+                    is_deleted=False,
                 )
+                db.add(new_track)
+                existing_by_path[saved_path] = new_track
+                added += 1
+                outcome = "added"
 
-                if existing_track:
-                    existing_track.titulo = meta["titulo"]
-                    existing_track.artista_id = artist.id
-                    existing_track.album_id = album.id
-                    existing_track.numero_faixa = meta["numero_faixa"]
-                    existing_track.genero = meta["genero"]
-                    existing_track.ano = meta["ano"]
-                    existing_track.formato = meta["formato"]
-                    existing_track.tamanho_bytes = meta["tamanho_bytes"]
-                    existing_track.duracao_segundos = meta["duracao_segundos"]
-                    existing_track.is_deleted = False
-                    updated_count += 1
-                else:
-                    new_track = models.Track(
-                        titulo=meta["titulo"],
-                        artista_id=artist.id,
-                        album_id=album.id,
-                        numero_faixa=meta["numero_faixa"],
-                        genero=meta["genero"],
-                        ano=meta["ano"],
-                        caminho_arquivo=saved_path,
-                        formato=meta["formato"],
-                        tamanho_bytes=meta["tamanho_bytes"],
-                        duracao_segundos=meta["duracao_segundos"],
-                        is_deleted=False,
-                    )
-                    db.add(new_track)
-                    added_count += 1
+            db.commit()  # por arquivo: o progresso persiste e um erro não perde o lote
+        except Exception as e:
+            db.rollback()
+            msg = f"Erro ao processar {full_path}: {e}"
+            errors.append(msg)
+            if progress:
+                progress.add_error(msg)
+            outcome = "error"
+        if progress and outcome != "unchanged":
+            progress.step(full_path, outcome)
 
-                db.flush()
-            except Exception as e:
-                errors.append(f"Erro ao processar {full_path}: {str(e)}")
-
+    # Órfãos: faixas dentro de base_dir cujo arquivo não foi encontrado
+    missing = 0
+    for saved_path, track in existing_by_path.items():
+        if saved_path in seen_saved_paths or track.is_deleted or track.is_missing:
+            continue
+        abs_path = _resolve_saved_path(saved_path, configured_music_dir)
+        if _is_inside(abs_path, abs_base_dir) and not os.path.isfile(abs_path):
+            track.is_missing = True
+            missing += 1
     db.commit()
 
     return {
-        "scanned": total_scanned,
-        "added": added_count,
-        "updated": updated_count,
+        "scanned": len(files),
+        "added": added,
+        "updated": updated,
+        "unchanged": unchanged,
+        "missing": missing,
         "errors": errors,
     }

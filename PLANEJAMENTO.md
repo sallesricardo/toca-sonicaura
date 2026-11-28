@@ -185,10 +185,10 @@ Ao detectar duas faixas equivalentes:
 
 ### Fase 2 — Scan Incremental & Background Tasks
 *Objetivo: Escalar para grandes bibliotecas sem timeouts.*
-- [ ] Execução assíncrona do scan (`BackgroundTasks` / Threading).
-- [ ] Endpoint de status do scan (`GET /api/scan/status`) para acompanhar progresso.
-- [ ] Otimização incremental por `mtime` e `tamanho_bytes` para não reprocessar arquivos idênticos.
-- [ ] Detecção de arquivos órfãos (arquivos removidos ou renomeados fora do app).
+- [x] Execução assíncrona do scan (`BackgroundTasks` / Threading).
+- [x] Endpoint de status do scan (`GET /api/scan/status`) para acompanhar progresso.
+- [x] Otimização incremental por `mtime` e `tamanho_bytes` para não reprocessar arquivos idênticos.
+- [x] Detecção de arquivos órfãos (arquivos removidos ou renomeados fora do app).
 
 ### Fase 3 — Detecção e Resolução de Duplicatas
 *Objetivo: Limpar a biblioteca com precisão.*

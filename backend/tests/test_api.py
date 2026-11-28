@@ -8,6 +8,28 @@ from app.main import app
 client = TestClient(app)
 
 
+def wait_scan(timeout: float = 15.0) -> dict:
+    """Espera o scan em background terminar e devolve o status final."""
+    import time
+
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        status = client.get("/api/scan/status").json()
+        if status["state"] != "running":
+            return status
+        time.sleep(0.05)
+    raise AssertionError("scan não terminou a tempo")
+
+
+def write_wav(path: str, seconds: float = 1.0, value: int = 0) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with wave.open(path, "w") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(8000)
+        f.writeframes(value.to_bytes(2, "little", signed=True) * int(8000 * seconds))
+
+
 def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
@@ -65,11 +87,12 @@ def test_scan_and_stream_with_range():
 
         # Dispara scan apontando para o diretório temporário
         scan_res = client.post("/api/scan", json={"music_dir": temp_dir})
-        assert scan_res.status_code == 200
-        scan_data = scan_res.json()
-        assert scan_data["scanned"] == 1
-        assert scan_data["added"] >= 1
-        assert len(scan_data["errors"]) == 0
+        assert scan_res.status_code == 202
+        scan_data = wait_scan()
+        assert scan_data["state"] == "completed"
+        assert scan_data["total"] == 1
+        assert scan_data["added"] == 1
+        assert scan_data["error_count"] == 0
 
         # Lista as faixas para pegar o track_id criado
         tracks_res = client.get("/api/tracks")
@@ -136,3 +159,75 @@ def test_list_tracks_search_and_names():
         assert data[0]["album_titulo"] == f"Disco {tag}"
 
     assert client.get("/api/tracks", params={"q": f"inexistente-{tag}"}).json() == []
+
+
+def test_scan_status_idle_shape():
+    status = client.get("/api/scan/status").json()
+    assert status["state"] in {"idle", "running", "completed", "failed"}
+    assert {"total", "processed", "added", "updated", "unchanged", "missing"} <= set(status)
+
+
+def test_scan_unknown_dir_404():
+    res = client.post("/api/scan", json={"music_dir": "/caminho/que/nao/existe"})
+    assert res.status_code == 404
+
+
+def test_scan_conflict_when_running():
+    from app.services.scan_manager import scan_state
+
+    wait_scan()
+    assert scan_state.try_start("/tmp")  # simula scan em andamento
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            res = client.post("/api/scan", json={"music_dir": d})
+            assert res.status_code == 409
+    finally:
+        scan_state.finish(None, None)
+
+
+def test_incremental_scan_and_orphans():
+    import time
+    import uuid
+
+    tag = uuid.uuid4().hex[:6]
+    with tempfile.TemporaryDirectory() as d:
+        a = os.path.join(d, f"01 - A {tag}.wav")
+        b = os.path.join(d, f"02 - B {tag}.wav")
+        write_wav(a)
+        write_wav(b)
+
+        def titles():
+            return {t["titulo"] for t in client.get("/api/tracks", params={"q": tag}).json()}
+
+        # 1º scan: tudo novo
+        assert client.post("/api/scan", json={"music_dir": d}).status_code == 202
+        st = wait_scan()
+        assert (st["added"], st["updated"], st["unchanged"]) == (2, 0, 0)
+        assert st["processed"] == 2
+        assert titles() == {f"A {tag}", f"B {tag}"}
+
+        # 2º scan sem mudanças: tudo pulado
+        client.post("/api/scan", json={"music_dir": d})
+        st = wait_scan()
+        assert (st["added"], st["updated"], st["unchanged"]) == (0, 0, 2)
+
+        # arquivo alterado: só ele é reprocessado
+        time.sleep(0.02)
+        write_wav(a, seconds=2.0)
+        client.post("/api/scan", json={"music_dir": d})
+        st = wait_scan()
+        assert (st["added"], st["updated"], st["unchanged"]) == (0, 1, 1)
+
+        # arquivo removido fora do app: vira órfão e some da listagem
+        os.remove(b)
+        client.post("/api/scan", json={"music_dir": d})
+        st = wait_scan()
+        assert st["missing"] == 1
+        assert titles() == {f"A {tag}"}
+
+        # arquivo volta: é reativado
+        write_wav(b)
+        client.post("/api/scan", json={"music_dir": d})
+        st = wait_scan()
+        assert st["updated"] == 1 and st["missing"] == 0
+        assert titles() == {f"A {tag}", f"B {tag}"}

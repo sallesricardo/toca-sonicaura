@@ -13,11 +13,21 @@ export type Track = {
   duracao_segundos: number | null;
 };
 
-export type ScanResult = {
-  scanned: number;
+export type ScanState = "idle" | "running" | "completed" | "failed";
+
+export type ScanStatus = {
+  id: string | null;
+  state: ScanState;
+  total: number;
+  processed: number;
   added: number;
   updated: number;
+  unchanged: number;
+  missing: number;
+  error_count: number;
   errors: string[];
+  current_file: string | null;
+  fatal_error: string | null;
 };
 
 export async function fetchTracks(
@@ -31,12 +41,20 @@ export async function fetchTracks(
   return res.json();
 }
 
-export async function triggerScan(): Promise<ScanResult> {
+/** Inicia o scan em background. Se já houver um em andamento (409), apenas o acompanha. */
+export async function startScan(): Promise<ScanStatus> {
   const res = await fetch(`${API_URL}/api/scan`, { method: "POST" });
+  if (res.status === 409) return fetchScanStatus();
   if (!res.ok) {
     const body = await res.json().catch(() => null);
     throw new Error(body?.detail ?? `Falha ao escanear (HTTP ${res.status})`);
   }
+  return res.json();
+}
+
+export async function fetchScanStatus(): Promise<ScanStatus> {
+  const res = await fetch(`${API_URL}/api/scan/status`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Falha ao consultar o scan (HTTP ${res.status})`);
   return res.json();
 }
 

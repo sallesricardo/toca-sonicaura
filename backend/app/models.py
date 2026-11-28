@@ -82,7 +82,9 @@ class Track(Base):
 
     caminho_arquivo: Mapped[str] = mapped_column(String(1000), nullable=False)
     formato: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    bitrate: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # kbps
     tamanho_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    mtime: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # scan incremental
     duracao_segundos: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     file_hash: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
@@ -97,6 +99,8 @@ class Track(Base):
     is_duplicate_resolved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
+    # Arquivo sumiu do disco fora do app (órfão). Reversível: o scan limpa se o arquivo voltar.
+    is_missing: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

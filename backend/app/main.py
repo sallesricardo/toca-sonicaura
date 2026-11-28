@@ -45,7 +45,6 @@ def main():
     from app.config import get_settings
 
     settings = get_settings()
-    print(f"Port: {settings.PORT}")
     uvicorn.run(
         "app.main:app",
         host="0.0.0.0",
