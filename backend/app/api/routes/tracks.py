@@ -4,9 +4,10 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
 from app import crud, models
-from app.schemas import MetadataUpdate, TrackRead, TrackCreate, TrackUpdate
+from app.schemas import MetadataUpdate, TrackRead, TrackCreate, TrackUpdate, TrashItemRead
 from app.services.metadata import update_track_metadata
 from app.services.text import normalize
+from app.services.trash import move_to_trash, undo_move
 from app.services.tags import TagWriteError
 
 router = APIRouter(prefix="/tracks", tags=["tracks"])
@@ -112,3 +113,53 @@ def update_metadata(track_id: int, body: MetadataUpdate, db: Session = Depends(g
     except OSError as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Falha ao gravar o arquivo: {e}")
+
+
+@router.delete("/{track_id}", response_model=TrashItemRead)
+def delete_track(track_id: int, db: Session = Depends(get_db)):
+    """Move a faixa para a lixeira intermediária (nunca apaga direto).
+
+    Restaure com `POST /api/trash/{id}/restore` ou apague de vez com `DELETE /api/trash/{id}`.
+    """
+    track = crud.get_track(db, track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found")
+    try:
+        src, dest = move_to_trash(db, track)
+    except FileNotFoundError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    except OSError as e:
+        db.rollback()
+        raise HTTPException(status_code=500, detail=f"Falha ao mover para a lixeira: {e}")
+    try:
+        # Duplicatas que apontavam para esta faixa como "original" perdem o vínculo
+        # (serão reavaliadas na próxima detecção)
+        for other in db.query(models.Track).filter(models.Track.duplicate_of_id == track.id):
+            other.duplicate_of_id = None
+            other.duplicate_method = None
+            other.duplicate_confidence = 0.0
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        undo_move(src, dest)
+        raise HTTPException(status_code=500, detail=f"Falha ao atualizar o banco: {e}")
+
+    item = (
+        db.query(models.TrashedItem)
+        .filter_by(track_id=track.id, acao="trashed")
+        .order_by(models.TrashedItem.id.desc())
+        .first()
+    )
+    return TrashItemRead(
+        id=item.id,
+        track_id=track.id,
+        titulo=track.titulo,
+        artista_nome=track.artista_nome,
+        album_titulo=track.album_titulo,
+        formato=track.formato,
+        tamanho_bytes=track.tamanho_bytes,
+        caminho_original=item.caminho_original,
+        data_exclusao=item.data_exclusao,
+        arquivo_na_lixeira=True,
+    )

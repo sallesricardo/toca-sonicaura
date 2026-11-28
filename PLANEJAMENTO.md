@@ -206,10 +206,10 @@ Ao detectar duas faixas equivalentes:
 
 ### Fase 5 — Lixeira Intermediária e Organização de Arquivos
 *Objetivo: Gerenciamento de arquivos no disco sem risco de perda.*
-- [ ] Lixeira intermediária usando `shutil.move` para suportar volumes/partições diferentes.
-- [ ] Endpoints de lixeira: listagem, restauração e exclusão permanente.
-- [ ] Organização automática com regras configuráveis, sanitização de caminhos e prevenção de sobrescrita.
-- [ ] Suporte obrigatório a `dry_run=true` com preview de alterações antes da execução.
+- [x] Lixeira intermediária usando `shutil.move` para suportar volumes/partições diferentes.
+- [x] Endpoints de lixeira: listagem, restauração e exclusão permanente.
+- [x] Organização automática com regras configuráveis, sanitização de caminhos e prevenção de sobrescrita.
+- [x] Suporte obrigatório a `dry_run=true` com preview de alterações antes da execução.
 
 ### Fase 6 — Interface Completa, Auditoria e Polimento
 *Objetivo: Experiência de usuário fluida e completa.*
@@ -223,11 +223,11 @@ Ao detectar duas faixas equivalentes:
 ## 8. Critérios de Aceitação (MVP)
 
 - [ ] Executar com `docker compose up` utilizando SQLite por padrão.
-- [ ] Apontar uma pasta de músicas, realizar o scan e visualizar as faixas indexadas.
-- [ ] Ouvir qualquer música no navegador com suporte a seek em qualquer ponto da faixa.
-- [ ] Identificar duplicatas por hash parcial/completo e exibir sugestão de melhor qualidade.
-- [ ] Editar os metadados de uma faixa e verificar que o arquivo físico no disco foi atualizado.
-- [ ] Enviar um arquivo para a lixeira e restaurá-lo com sucesso para o caminho original.
+- [x] Apontar uma pasta de músicas, realizar o scan e visualizar as faixas indexadas.
+- [x] Ouvir qualquer música no navegador com suporte a seek em qualquer ponto da faixa.
+- [x] Identificar duplicatas por hash parcial/completo e exibir sugestão de melhor qualidade.
+- [x] Editar os metadados de uma faixa e verificar que o arquivo físico no disco foi atualizado.
+- [x] Enviar um arquivo para a lixeira e restaurá-lo com sucesso para o caminho original.
 - [ ] Alternar `DATABASE_URL` para PostgreSQL e rodar as migrações Alembic com zero alterações de código.
 
 ---

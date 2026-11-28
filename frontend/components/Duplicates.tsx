@@ -109,7 +109,7 @@ export default function Duplicates({
         const gone = action === "keep" ? dup : orig;
         const kept = action === "keep" ? orig : dup;
         const ok = window.confirm(
-          `Manter:\n${kept.caminho_arquivo}\n\nMover para a lixeira:\n${gone.caminho_arquivo}\n\nO arquivo é movido para a pasta da lixeira, não apagado.`,
+          `Manter:\n${kept.caminho_arquivo}\n\nMover para a lixeira:\n${gone.caminho_arquivo}\n\nO arquivo vai para a lixeira, não é apagado: dá para restaurar na aba Lixeira.`,
         );
         if (!ok) return;
       }

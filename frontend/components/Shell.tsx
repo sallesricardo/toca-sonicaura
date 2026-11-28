@@ -2,14 +2,17 @@
 
 import { useCallback, useState } from "react";
 import { useScan } from "@/lib/useScan";
-import type { Track } from "@/lib/api";
+import { deleteTrack, type Track } from "@/lib/api";
 import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
 import Library from "./Library";
+import Organize from "./Organize";
 import Player from "./Player";
 import ScanBar from "./ScanBar";
+import TrashView from "./Trash";
 
-type Tab = "library" | "duplicates";
+type Tab = "library" | "duplicates" | "trash" | "organize";
+type Notice = { kind: "ok" | "error"; text: string };
 
 export default function Shell() {
   const [tab, setTab] = useState<Tab>("library");
@@ -21,6 +24,22 @@ export default function Shell() {
   const [current, setCurrent] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
   const [editing, setEditing] = useState<Track | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ kind, text }), []);
+
+  async function trashTrack(t: Track) {
+    const ok = window.confirm(
+      `Mover “${t.titulo}” para a lixeira?\n\nO arquivo não é apagado: dá para restaurar na aba Lixeira.`,
+    );
+    if (!ok) return;
+    try {
+      await deleteTrack(t.id);
+      notify("ok", `“${t.titulo}” foi para a lixeira.`);
+      bump();
+    } catch (e) {
+      notify("error", e instanceof Error ? e.message : "Falha ao mover para a lixeira.");
+    }
+  }
 
   // Faixa salva: atualiza o que está na fila/tocando (sem reiniciar) e recarrega as listas
   const saved = useCallback(
@@ -64,6 +83,8 @@ export default function Shell() {
           <nav className="mr-auto flex gap-1" aria-label="Seções">
             {tabBtn("library", "Biblioteca")}
             {tabBtn("duplicates", "Duplicatas")}
+            {tabBtn("trash", "Lixeira")}
+            {tabBtn("organize", "Organizar")}
           </nav>
           <button
             onClick={() => start("scan")}
@@ -74,6 +95,14 @@ export default function Shell() {
           </button>
         </div>
         <ScanBar scan={scan} error={error} show={showResult} />
+        {notice && (
+          <div className="mx-auto flex max-w-5xl items-start gap-3 px-4 pb-3" role="status">
+            <p className={`flex-1 text-xs ${notice.kind === "ok" ? "text-emerald-300" : "text-red-300"}`}>{notice.text}</p>
+            <button onClick={() => setNotice(null)} aria-label="Dispensar aviso" className="text-xs text-zinc-500 hover:text-white">
+              ✕
+            </button>
+          </div>
+        )}
       </header>
 
       <main className="flex-1 overflow-y-auto">
@@ -86,6 +115,7 @@ export default function Shell() {
             playing={playing}
             onPlay={play}
             onEdit={setEditing}
+            onDelete={trashTrack}
           />
         </div>
         <div hidden={tab !== "duplicates"}>
@@ -98,6 +128,12 @@ export default function Shell() {
             onDetect={() => start("detect")}
             onChanged={bump}
           />
+        </div>
+        <div hidden={tab !== "trash"}>
+          <TrashView dataVersion={dataVersion} onChanged={bump} onNotice={notify} />
+        </div>
+        <div hidden={tab !== "organize"}>
+          <Organize busy={running} onChanged={bump} onNotice={notify} />
         </div>
       </main>
 

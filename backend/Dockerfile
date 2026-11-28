@@ -5,8 +5,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ffmpeg libchromaprint1 \
     && rm -rf /var/lib/apt/lists/*
 
-# uv para instalar as dependências a partir do uv.lock
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+# uv para instalar as dependências a partir do uv.lock (via PyPI: não depende do ghcr.io)
+RUN pip install --no-cache-dir uv
 
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 PYTHONUNBUFFERED=1

@@ -156,6 +156,92 @@ export function coverUrl(albumId: number): string {
   return `${API_URL}/api/albums/${albumId}/cover`;
 }
 
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  return typeof body?.detail === "string" ? body.detail : `${fallback} (HTTP ${res.status})`;
+}
+
+export type TrashItem = {
+  id: number;
+  track_id: number;
+  titulo: string;
+  artista_nome: string | null;
+  album_titulo: string | null;
+  formato: string | null;
+  tamanho_bytes: number | null;
+  caminho_original: string;
+  data_exclusao: string;
+  arquivo_na_lixeira: boolean;
+};
+
+/** Move a faixa para a lixeira (o arquivo não é apagado). */
+export async function deleteTrack(trackId: number): Promise<TrashItem> {
+  const res = await fetch(`${API_URL}/api/tracks/${trackId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao mover para a lixeira"));
+  return res.json();
+}
+
+export async function fetchTrash(signal?: AbortSignal): Promise<TrashItem[]> {
+  const res = await fetch(`${API_URL}/api/trash`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(`Falha ao listar a lixeira (HTTP ${res.status})`);
+  return res.json();
+}
+
+export async function restoreTrashItem(
+  id: number,
+): Promise<{ track_id: number; caminho_arquivo: string; renomeado: boolean }> {
+  const res = await fetch(`${API_URL}/api/trash/${id}/restore`, { method: "POST" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao restaurar"));
+  return res.json();
+}
+
+/** Exclusão DEFINITIVA do arquivo. */
+export async function purgeTrashItem(id: number): Promise<void> {
+  const res = await fetch(`${API_URL}/api/trash/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao excluir"));
+}
+
+export type OrganizeMove = {
+  track_id: number;
+  titulo: string;
+  de: string;
+  para: string;
+  status: "move" | "conflict";
+  motivo: string | null;
+};
+
+export type OrganizeResult = {
+  dry_run: boolean;
+  template: string;
+  plan_hash: string;
+  total: number;
+  to_move: number;
+  unchanged: number;
+  conflicts: number;
+  external: number;
+  moves: OrganizeMove[];
+  executed: boolean;
+  moved: number;
+};
+
+export const DEFAULT_TEMPLATE = "{Artista}/{Álbum}/{Número} - {Título}.{ext}";
+
+/** Sem `planHash` só simula (dry_run). Com `planHash` executa o plano pré-visualizado. */
+export async function organize(template: string, planHash?: string): Promise<OrganizeResult> {
+  const res = await fetch(`${API_URL}/api/organize?dry_run=${planHash ? "false" : "true"}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ template, ...(planHash ? { plan_hash: planHash } : {}) }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao organizar"));
+  return res.json();
+}
+
+/** O backend devolve datas do SQLite sem fuso (são UTC). */
+export function parseServerDate(iso: string): Date {
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : `${iso}Z`);
+}
+
 export function streamUrl(trackId: number): string {
   return `${API_URL}/api/stream/${trackId}`;
 }

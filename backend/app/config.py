@@ -10,6 +10,8 @@ class Settings(BaseSettings):
     TRASH_DIR: str = "./trash"
     COVERS_DIR: str = "./data/covers"
     PORT: int = 8000
+    # Regra padrão da organização automática (tokens: {Artista} {ArtistaFaixa} {Álbum} {Número} {Título} {Ano} {Gênero} {ext})
+    ORGANIZE_TEMPLATE: str = "{Artista}/{Álbum}/{Número} - {Título}.{ext}"
     # Camada 4 de duplicatas (CPU intensiva); precisa de libchromaprint/fpcalc + ffmpeg
     ENABLE_FINGERPRINT: bool = True
     DEBUG: bool = False

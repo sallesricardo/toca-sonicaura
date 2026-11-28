@@ -37,10 +37,10 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Metadados e Organização
 - [x] Edição de metadados com gravação física nos arquivos de áudio (MP3, FLAC, M4A, OGG e WAV com ID3), pela interface ou por `PATCH /api/tracks/{id}/metadata`.
 - [x] Sugestão de autocompletar para artistas e álbuns existentes (`GET /api/suggestions`, sem acentos e tolerante a erros de digitação).
-- [ ] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run`).
+- [x] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run` + `plan_hash`); aba "Organizar" no frontend.
 
 ### Segurança e Interface
-- [ ] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos) e restauração segura.
+- [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
 - [x] Frontend inicial em Next.js (React + TypeScript): lista de faixas, busca, botão de scan e player nativo `<audio>` (play/pause/seek/volume/anterior/próxima). Interface completa fica para a Fase 6.
 
 ---
@@ -103,6 +103,16 @@ Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 > `COVERS_DIR`) ou de `cover/folder/front.jpg|png|webp` na pasta; o "Álbum Desconhecido" não recebe capa.
 > Após atualizar, rode `alembic upgrade head` (nova coluna `albums.capa_verificada`).
 
+> **Lixeira:** `DELETE /api/tracks/{id}` move o arquivo para `TRASH_DIR/<timestamp>_<nome>` e nunca apaga.
+> Restaurar recria as pastas e, se o caminho original estiver ocupado, devolve o arquivo como
+> `nome (restaurada).ext` (nunca sobrescreve). A exclusão definitiva apaga o arquivo e marca a
+> auditoria (`trashed_items.acao = purged`); a faixa fica como registro invisível, sem hashes.
+> **Organizar:** nomes são sanitizados (`/ \ : * ? " < > |` viram `_`, nomes reservados do Windows e
+> pontos/espaços finais são tratados). Faixas em conflito (mesmo destino ou destino ocupado) ficam
+> onde estão. A execução é tudo-ou-nada: se um movimento falhar, os anteriores são desfeitos.
+> Faixas fora do `MUSIC_DIR` não são movidas, e imagens soltas na pasta (`folder.jpg`) não acompanham
+> as faixas.
+
 > O estado do scan fica na memória do processo: rode o uvicorn com um único worker (o padrão).
 > Se você já tem um banco, rode `alembic upgrade head` para criar as colunas `mtime`, `bitrate` e `is_missing`.
 
@@ -120,8 +130,13 @@ Abra `http://localhost:3000`, clique em **Escanear biblioteca** e toque uma faix
 ### Com Docker
 
 ```bash
-docker compose up --build
+# MUSIC_HOST_DIR = pasta de músicas no seu computador (padrão: ./musicas)
+MUSIC_HOST_DIR=/caminho/das/suas/musicas docker compose up --build
 ```
+
+Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O banco fica em
+`./data/backend` e a lixeira em `./data/trash`. A imagem do backend instala o `uv` pelo PyPI
+(não depende do `ghcr.io`) e traz `ffmpeg` e `libchromaprint` para o fingerprint acústico.
 
 ---
 
@@ -135,6 +150,7 @@ docker compose up --build
 | `COVERS_DIR` | `./data/covers` | Diretório de cache para capas extraídas. |
 | `PORT` | `8000` | Porta do servidor backend. |
 | `DEBUG` | `false` | Ativa recarregamento automático e logs detalhados. |
+| `ORGANIZE_TEMPLATE` | `{Artista}/{Álbum}/{Número} - {Título}.{ext}` | Regra padrão da organização. Campos: `{Artista}` (do álbum), `{ArtistaFaixa}`, `{Álbum}`, `{Número}`, `{Título}`, `{Ano}`, `{Gênero}`, `{ext}`. |
 | `ENABLE_FINGERPRINT` | `true` | Liga a camada 4 (fingerprint acústico; CPU intensiva). Exige `libchromaprint` e `ffmpeg` no sistema; se faltarem, a camada é pulada. |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origens permitidas no CORS, separadas por vírgula. |
 
@@ -156,7 +172,7 @@ docker compose up --build
 | `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |
 | `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico (só os campos enviados; `null`/`""` apaga a tag) |
 | `GET` | `/api/suggestions?q=&tipo=` | Sugestões de artistas/álbuns já existentes (`tipo`: `artista`, `album` ou `todos`) |
-| `POST` | `/api/organize` | Organiza arquivos no disco (`dry_run=true` para pré-visualização) |
+| `POST` | `/api/organize?dry_run=` | Organiza arquivos pelo template. `dry_run=true` (padrão) só simula e devolve um `plan_hash`; `dry_run=false` exige esse `plan_hash` e recusa (409) se algo mudou desde a pré-visualização |
 | `DELETE` | `/api/tracks/{id}` | Move faixa para a lixeira intermediária |
 | `GET` | `/api/trash` | Lista arquivos presentes na lixeira |
 | `POST` | `/api/trash/{id}/restore` | Restaura arquivo para o caminho original |

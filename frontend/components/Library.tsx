@@ -11,9 +11,10 @@ type Props = {
   playing: boolean;
   onPlay: (track: Track, queue: Track[]) => void;
   onEdit: (track: Track) => void;
+  onDelete: (track: Track) => void;
 };
 
-export default function Library({ dataVersion, scanning, currentId, playing, onPlay, onEdit }: Props) {
+export default function Library({ dataVersion, scanning, currentId, playing, onPlay, onEdit, onDelete }: Props) {
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
@@ -112,9 +113,17 @@ export default function Library({ dataVersion, scanning, currentId, playing, onP
                   onClick={() => onEdit(t)}
                   aria-label={`Editar metadados de ${t.titulo}`}
                   title="Editar metadados"
-                  className="mr-2 rounded-full p-2 text-zinc-500 transition hover:bg-white/10 hover:text-white"
+                  className="rounded-full p-2 text-zinc-500 transition hover:bg-white/10 hover:text-white"
                 >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z" /></svg>
+                </button>
+                <button
+                  onClick={() => onDelete(t)}
+                  aria-label={`Mover ${t.titulo} para a lixeira`}
+                  title="Mover para a lixeira"
+                  className="mr-2 rounded-full p-2 text-zinc-500 transition hover:bg-white/10 hover:text-red-300"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z" /></svg>
                 </button>
               </li>
             );

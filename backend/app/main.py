@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import get_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize
 
 import app.models  # noqa: F401  garante que os modelos estejam registrados
 
@@ -41,6 +41,8 @@ app.include_router(stream.router, prefix="/api")
 app.include_router(duplicates.router, prefix="/api")
 app.include_router(albums.router, prefix="/api")
 app.include_router(suggestions.router, prefix="/api")
+app.include_router(trash.router, prefix="/api")
+app.include_router(organize.router, prefix="/api")
 
 
 def main():
