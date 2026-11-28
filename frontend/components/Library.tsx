@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchTracks, formatTime, type Track } from "@/lib/api";
+import Cover from "./Cover";
 
 type Props = {
   dataVersion: number;
@@ -9,9 +10,10 @@ type Props = {
   currentId: number | null;
   playing: boolean;
   onPlay: (track: Track, queue: Track[]) => void;
+  onEdit: (track: Track) => void;
 };
 
-export default function Library({ dataVersion, scanning, currentId, playing, onPlay }: Props) {
+export default function Library({ dataVersion, scanning, currentId, playing, onPlay, onEdit }: Props) {
   const [query, setQuery] = useState("");
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,15 +78,16 @@ export default function Library({ dataVersion, scanning, currentId, playing, onP
           {tracks.map((t, i) => {
             const active = t.id === currentId;
             return (
-              <li key={t.id}>
+              <li key={t.id} className={`flex items-center rounded-md transition hover:bg-white/5 ${active ? "bg-white/10" : ""}`}>
                 <button
                   onClick={() => onPlay(t, tracks)}
                   aria-current={active ? "true" : undefined}
-                  className={`grid w-full grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-md px-3 py-2 text-left transition hover:bg-white/5 sm:grid-cols-[2rem_2fr_1.5fr_auto] ${active ? "bg-white/10" : ""}`}
+                  className="grid min-w-0 flex-1 grid-cols-[2rem_2.5rem_1fr_auto] items-center gap-3 px-3 py-2 text-left sm:grid-cols-[2rem_2.5rem_2fr_1.5fr_auto]"
                 >
                   <span className="text-center text-xs tabular-nums text-zinc-500">
                     {active && playing ? <span className="text-emerald-400">▶</span> : i + 1}
                   </span>
+                  <Cover albumId={t.album_id} hasCover={t.has_cover} size={40} />
                   <span className="min-w-0">
                     <span className={`block truncate text-sm ${active ? "text-emerald-400" : ""}`}>
                       {t.titulo}
@@ -104,6 +107,14 @@ export default function Library({ dataVersion, scanning, currentId, playing, onP
                   <span className="text-xs tabular-nums text-zinc-500">
                     {formatTime(t.duracao_segundos)}
                   </span>
+                </button>
+                <button
+                  onClick={() => onEdit(t)}
+                  aria-label={`Editar metadados de ${t.titulo}`}
+                  title="Editar metadados"
+                  className="mr-2 rounded-full p-2 text-zinc-500 transition hover:bg-white/10 hover:text-white"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z" /></svg>
                 </button>
               </li>
             );

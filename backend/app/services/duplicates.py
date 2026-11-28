@@ -12,14 +12,13 @@ from sqlalchemy.orm import Session, joinedload
 from app import models
 from app.config import get_settings
 from app.services import fingerprint as fp
+from app.services.constants import UNKNOWN_ALBUM, UNKNOWN_ARTIST
 from app.services.hashing import full_hash, partial_hash
 from app.services.trash import resolve_track_path
 
 LOSSLESS_FORMATS = {"flac", "wav"}
 FILENAME_SIZE_CONFIDENCE = 0.5
 _METHOD_RANK = {"filename_size": 0, "fingerprint": 1, "partial_hash": 2, "hash": 3}
-UNKNOWN_ARTIST = "Artista Desconhecido"
-UNKNOWN_ALBUM = "Álbum Desconhecido"
 
 
 # --------------------------------------------------------------------------

@@ -7,6 +7,10 @@ export type Track = {
   titulo: string;
   artista_nome: string | null;
   album_titulo: string | null;
+  album_id: number | null;
+  album_artista_nome: string | null;
+  has_cover: boolean;
+  genero: string | null;
   numero_faixa: number | null;
   ano: number | null;
   formato: string | null;
@@ -99,6 +103,57 @@ export async function resolveDuplicate(
       typeof body?.detail === "string" ? body.detail : `Falha ao resolver (HTTP ${res.status})`,
     );
   }
+}
+
+export type MetadataPayload = {
+  titulo?: string | null;
+  artista?: string | null;
+  album?: string | null;
+  album_artista?: string | null;
+  numero_faixa?: number | null;
+  genero?: string | null;
+  ano?: number | null;
+};
+
+/** Grava as tags no arquivo de áudio e devolve a faixa atualizada. */
+export async function updateMetadata(trackId: number, payload: MetadataPayload): Promise<Track> {
+  const res = await fetch(`${API_URL}/api/tracks/${trackId}/metadata`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const detail = body?.detail;
+    throw new Error(
+      typeof detail === "string"
+        ? detail
+        : Array.isArray(detail)
+          ? "Há valores inválidos no formulário."
+          : `Falha ao salvar (HTTP ${res.status})`,
+    );
+  }
+  return res.json();
+}
+
+export type Suggestions = {
+  artistas: { id: number; nome: string; total_faixas: number }[];
+  albuns: { id: number; titulo: string; artista_nome: string | null; total_faixas: number }[];
+};
+
+export async function fetchSuggestions(
+  q: string,
+  tipo: "artista" | "album",
+  signal?: AbortSignal,
+): Promise<Suggestions> {
+  const params = new URLSearchParams({ q, tipo, limit: "6" });
+  const res = await fetch(`${API_URL}/api/suggestions?${params}`, { signal });
+  if (!res.ok) throw new Error(`Falha ao buscar sugestões (HTTP ${res.status})`);
+  return res.json();
+}
+
+export function coverUrl(albumId: number): string {
+  return `${API_URL}/api/albums/${albumId}/cover`;
 }
 
 export function streamUrl(trackId: number): string {

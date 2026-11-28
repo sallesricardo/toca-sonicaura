@@ -199,10 +199,10 @@ Ao detectar duas faixas equivalentes:
 
 ### Fase 4 — Edição de Metadados e Capas
 *Objetivo: Gerenciar tags e identidade visual da coleção.*
-- [ ] Endpoint `PATCH /api/tracks/{id}/metadata` com gravação física via `mutagen`.
-- [ ] Extração de capas embutidas para diretório de cache (`./data/covers/`) e endpoint `GET /api/albums/{id}/cover`.
-- [ ] Suporte a capa externa (`cover.jpg` / `folder.jpg`).
-- [ ] Endpoint de sugestões (`GET /api/suggestions`) para autocompletar nomes de artistas e álbuns.
+- [x] Endpoint `PATCH /api/tracks/{id}/metadata` com gravação física via `mutagen`.
+- [x] Extração de capas embutidas para diretório de cache (`./data/covers/`) e endpoint `GET /api/albums/{id}/cover`.
+- [x] Suporte a capa externa (`cover.jpg` / `folder.jpg`).
+- [x] Endpoint de sugestões (`GET /api/suggestions`) para autocompletar nomes de artistas e álbuns.
 
 ### Fase 5 — Lixeira Intermediária e Organização de Arquivos
 *Objetivo: Gerenciamento de arquivos no disco sem risco de perda.*

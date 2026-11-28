@@ -3,10 +3,11 @@ import re
 from typing import Dict, Any, List, Optional
 from pathlib import Path
 import mutagen
-from mutagen.easyid3 import EasyID3
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.constants import TMP_PREFIX, UNKNOWN_ALBUM, UNKNOWN_ARTIST
+from app.services.covers import ensure_album_cover, find_external_cover
 
 SUPPORTED_EXTENSIONS = {".mp3", ".flac", ".ogg", ".m4a", ".wav"}
 
@@ -77,24 +78,39 @@ def get_or_create_album(
     return album
 
 
+def _tag_text(tags: Any, easy_key: str, frame_id: Optional[str] = None) -> Optional[str]:
+    """Lê uma tag pela chave "easy" (Vorbis/MP4/EasyID3) ou, se for ID3 cru (WAV), pelo frame."""
+    try:
+        value = tags.get(easy_key)
+    except Exception:
+        value = None
+    if value:
+        text = value[0] if isinstance(value, list) else value
+        return str(text).strip() or None
+    if frame_id and hasattr(tags, "getall"):
+        frames = tags.getall(frame_id)
+        if frames and frames[0].text:
+            return str(frames[0].text[0]).strip() or None
+    return None
+
+
 def extract_metadata(file_path: str) -> Dict[str, Any]:
     ext = Path(file_path).suffix.lower()
-    fallback_title = clean_title_from_filename(os.path.basename(file_path))
-    fallback_artist = "Artista Desconhecido"
-    fallback_album = "Álbum Desconhecido"
+    st = os.stat(file_path)
 
-    data = {
-        "titulo": fallback_title,
-        "artista": fallback_artist,
-        "album": fallback_album,
+    data: Dict[str, Any] = {
+        "titulo": clean_title_from_filename(os.path.basename(file_path)),
+        "artista": UNKNOWN_ARTIST,
+        "album": UNKNOWN_ALBUM,
+        "album_artista": None,  # só se o arquivo tiver a tag; senão = artista da faixa
         "numero_faixa": None,
         "genero": None,
         "ano": None,
         "formato": ext.lstrip("."),
         "duracao_segundos": None,
         "bitrate": None,
-        "tamanho_bytes": os.path.getsize(file_path),
-        "mtime": os.path.getmtime(file_path),
+        "tamanho_bytes": st.st_size,
+        "mtime": st.st_mtime,
     }
 
     try:
@@ -103,61 +119,54 @@ def extract_metadata(file_path: str) -> Dict[str, Any]:
             audio = mutagen.File(file_path)
 
         if audio is not None:
-            # Informações de stream / áudio
-            if hasattr(audio, "info") and audio.info:
-                if hasattr(audio.info, "length") and audio.info.length:
-                    data["duracao_segundos"] = round(float(audio.info.length), 2)
-                bitrate = getattr(audio.info, "bitrate", None)
-                if bitrate:
-                    data["bitrate"] = int(round(bitrate / 1000))
+            info = getattr(audio, "info", None)
+            if info:
+                if getattr(info, "length", None):
+                    data["duracao_segundos"] = round(float(info.length), 2)
+                if getattr(info, "bitrate", None):
+                    data["bitrate"] = int(round(info.bitrate / 1000))
 
-            # Tags ID3 / Vorbis Comments / MP4
-            if hasattr(audio, "tags") and audio.tags:
-                tags = audio.tags
-                # Título
-                title = tags.get("title")
-                if title:
-                    val = title[0] if isinstance(title, list) else str(title)
-                    if val.strip():
-                        data["titulo"] = val.strip()
-
-                # Artista
-                artist = tags.get("artist")
-                if artist:
-                    val = artist[0] if isinstance(artist, list) else str(artist)
-                    if val.strip():
-                        data["artista"] = val.strip()
-
-                # Álbum
-                album = tags.get("album")
-                if album:
-                    val = album[0] if isinstance(album, list) else str(album)
-                    if val.strip():
-                        data["album"] = val.strip()
-
-                # Faixa
-                track_num = tags.get("tracknumber")
-                if track_num:
-                    val = track_num[0] if isinstance(track_num, list) else str(track_num)
-                    data["numero_faixa"] = parse_track_number(val)
-
-                # Gênero
-                genre = tags.get("genre")
-                if genre:
-                    val = genre[0] if isinstance(genre, list) else str(genre)
-                    if val.strip():
-                        data["genero"] = val.strip()
-
-                # Ano / Data
-                date_val = tags.get("date")
-                if date_val:
-                    val = date_val[0] if isinstance(date_val, list) else str(date_val)
-                    data["ano"] = parse_year(val)
+            tags = getattr(audio, "tags", None)
+            if tags:
+                data["titulo"] = _tag_text(tags, "title", "TIT2") or data["titulo"]
+                data["artista"] = _tag_text(tags, "artist", "TPE1") or data["artista"]
+                data["album"] = _tag_text(tags, "album", "TALB") or data["album"]
+                data["album_artista"] = _tag_text(tags, "albumartist", "TPE2")
+                data["numero_faixa"] = parse_track_number(_tag_text(tags, "tracknumber", "TRCK"))
+                data["genero"] = _tag_text(tags, "genre", "TCON")
+                data["ano"] = parse_year(_tag_text(tags, "date", "TDRC"))
     except Exception:
-        # Se falhar a leitura com mutagen (arquivo corrompido ou sem tags), usa fallback
+        # Arquivo corrompido ou sem tags: usa os valores de fallback
         pass
 
     return data
+
+
+def apply_meta(db: Session, track: models.Track, meta: Dict[str, Any]) -> models.Album:
+    """Preenche a faixa a partir dos metadados lidos do arquivo.
+
+    Usado pelo scan e pela edição de metadados, para que o banco sempre
+    reflita exatamente o que um novo scan leria do arquivo.
+    """
+    artist = get_or_create_artist(db, meta["artista"])
+    album_artist = (
+        get_or_create_artist(db, meta["album_artista"]) if meta.get("album_artista") else artist
+    )
+    album = get_or_create_album(db, meta["album"], album_artist.id, meta["ano"])
+
+    track.titulo = meta["titulo"]
+    track.artista_id = artist.id
+    track.album_id = album.id
+    track.numero_faixa = meta["numero_faixa"]
+    track.genero = meta["genero"]
+    track.ano = meta["ano"]
+    track.formato = meta["formato"]
+    track.bitrate = meta["bitrate"]
+    track.tamanho_bytes = meta["tamanho_bytes"]
+    track.mtime = meta["mtime"]
+    track.duracao_segundos = meta["duracao_segundos"]
+    track.is_missing = False
+    return album
 
 
 def _resolve_saved_path(saved_path: str, music_dir: str) -> str:
@@ -180,6 +189,8 @@ def _list_audio_files(base_dir: str, skip_dir: Optional[str] = None) -> List[str
         if skip_dir:  # nunca indexar a lixeira, mesmo que fique dentro da biblioteca
             dirs[:] = [d for d in dirs if os.path.abspath(os.path.join(root, d)) != skip_dir]
         for file in sorted(files):
+            if file.startswith(TMP_PREFIX):  # temporários da gravação de tags
+                continue
             if Path(file).suffix.lower() in SUPPORTED_EXTENSIONS:
                 found.append(os.path.join(root, file))
     found.sort()
@@ -194,12 +205,13 @@ def scan_directory(
     """Escaneia `base_dir` de forma incremental.
 
     - Arquivos novos ou alterados (mtime/tamanho) são lidos e gravados.
-    - Arquivos inalterados são pulados sem abrir o áudio.
+    - Arquivos inalterados são pulados sem abrir o áudio (exceto para procurar a
+      capa de um álbum que ainda não foi verificado).
     - Faixas cujo arquivo sumiu do disco (dentro de `base_dir`) ficam `is_missing`;
       se o arquivo voltar, a marca é removida.
 
-    `progress` é opcional: qualquer objeto com os métodos `set_total`, `step`,
-    `file_done` e `add_error` (ver `scan_manager.ScanState`).
+    `progress` é opcional: qualquer objeto com os métodos `set_total`, `step`
+    e `add_error` (ver `scan_manager.ScanState`).
     """
     from app.config import get_settings
 
@@ -214,7 +226,6 @@ def scan_directory(
     if progress:
         progress.set_total(len(files))
 
-    # Índice do que já existe no banco: caminho salvo -> faixa
     # Faixas na lixeira ficam de fora: um arquivo novo no mesmo caminho vira uma faixa nova
     existing_by_path = {
         t.caminho_arquivo: t
@@ -222,6 +233,7 @@ def scan_directory(
     }
 
     seen_saved_paths = set()
+    external_cover_cache: Dict[str, Optional[str]] = {}
     added = updated = unchanged = 0
     errors: List[str] = []
 
@@ -245,54 +257,32 @@ def scan_directory(
                     and existing.tamanho_bytes == st.st_size
                 ):
                     unchanged += 1
+                    _backfill_cover(db, existing, full_path, external_cover_cache)
                     if progress:
                         progress.step(full_path, "unchanged")
                     continue
 
             meta = extract_metadata(full_path)
-            artist = get_or_create_artist(db, meta["artista"])
-            album = get_or_create_album(db, meta["album"], artist.id, meta["ano"])
-
             if existing is not None:
-                existing.titulo = meta["titulo"]
-                existing.artista_id = artist.id
-                existing.album_id = album.id
-                existing.numero_faixa = meta["numero_faixa"]
-                existing.genero = meta["genero"]
-                existing.ano = meta["ano"]
-                existing.formato = meta["formato"]
-                existing.bitrate = meta["bitrate"]
-                existing.tamanho_bytes = meta["tamanho_bytes"]
-                existing.mtime = meta["mtime"]
-                existing.duracao_segundos = meta["duracao_segundos"]
-                existing.is_missing = False
+                track = existing
+                album = apply_meta(db, track, meta)
                 # Conteúdo mudou: hashes/fingerprint e resolução de duplicata perdem a validade
-                existing.file_hash = None
-                existing.partial_hash = None
-                existing.fingerprint = None
-                existing.is_duplicate_resolved = False
+                track.file_hash = None
+                track.partial_hash = None
+                track.fingerprint = None
+                track.is_duplicate_resolved = False
                 updated += 1
                 outcome = "updated"
             else:
-                new_track = models.Track(
-                    titulo=meta["titulo"],
-                    artista_id=artist.id,
-                    album_id=album.id,
-                    numero_faixa=meta["numero_faixa"],
-                    genero=meta["genero"],
-                    ano=meta["ano"],
-                    caminho_arquivo=saved_path,
-                    formato=meta["formato"],
-                    bitrate=meta["bitrate"],
-                    tamanho_bytes=meta["tamanho_bytes"],
-                    mtime=meta["mtime"],
-                    duracao_segundos=meta["duracao_segundos"],
-                    is_deleted=False,
-                )
-                db.add(new_track)
-                existing_by_path[saved_path] = new_track
+                track = models.Track(caminho_arquivo=saved_path, is_deleted=False)
+                album = apply_meta(db, track, meta)
+                db.add(track)
+                existing_by_path[saved_path] = track
                 added += 1
                 outcome = "added"
+
+            if not album.capa_caminho:
+                ensure_album_cover(db, album, full_path)
 
             db.commit()  # por arquivo: o progresso persiste e um erro não perde o lote
         except Exception as e:
@@ -324,3 +314,26 @@ def scan_directory(
         "missing": missing,
         "errors": errors,
     }
+
+
+def _backfill_cover(
+    db: Session,
+    track: models.Track,
+    full_path: str,
+    external_cache: Dict[str, Optional[str]],
+) -> None:
+    """Procura capa para álbuns de faixas inalteradas (bibliotecas já indexadas)."""
+    album = track.album
+    if album is None or album.titulo == UNKNOWN_ALBUM or album.capa_caminho:
+        return
+    if not album.capa_verificada:
+        ensure_album_cover(db, album, full_path)
+    else:
+        # Já verificado sem sucesso: só vale olhar de novo a pasta (barato) por uma capa externa nova
+        directory = os.path.dirname(full_path)
+        if directory not in external_cache:
+            external_cache[directory] = find_external_cover(directory)
+        if external_cache[directory]:
+            album.capa_caminho = external_cache[directory]
+    if album.capa_caminho or not album.capa_verificada:
+        db.commit()

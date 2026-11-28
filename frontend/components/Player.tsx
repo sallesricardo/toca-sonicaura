@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatTime, streamUrl, type Track } from "@/lib/api";
+import Cover from "./Cover";
 
 type Props = {
   track: Track | null;
@@ -46,18 +47,20 @@ export default function Player({
     } catch {}
   }, [volume]);
 
-  // Troca de faixa: carrega e toca
+  // Troca de faixa: carrega e toca. Depende só do id: editar os metadados da faixa
+  // que está tocando atualiza `track`, mas não pode reiniciar a música.
+  const trackId = track?.id;
   useEffect(() => {
     const audio = audioRef.current;
-    if (!audio || !track) return;
+    if (!audio || trackId == null) return;
     setError(null);
     setCurrent(0);
-    setDuration(track.duracao_segundos ?? 0);
-    audio.src = streamUrl(track.id);
+    setDuration(0);
+    audio.src = streamUrl(trackId);
     audio.play().catch(() => {
       /* autoplay bloqueado ou erro: o evento "error"/botão cuidam disso */
     });
-  }, [track]);
+  }, [trackId]);
 
   function togglePlay() {
     const audio = audioRef.current;
@@ -96,15 +99,18 @@ export default function Player({
       />
 
       <div className="mx-auto flex max-w-5xl flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
-        <div className="min-w-0 sm:w-1/4">
+        <div className="flex min-w-0 items-center gap-3 sm:w-1/4">
           {track ? (
             <>
-              <p className="truncate text-sm font-medium text-white">
-                {track.titulo}
-              </p>
-              <p className="truncate text-xs text-zinc-400">
-                {error ?? track.artista_nome ?? "Artista Desconhecido"}
-              </p>
+              <Cover albumId={track.album_id} hasCover={track.has_cover} size={44} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-white">
+                  {track.titulo}
+                </p>
+                <p className="truncate text-xs text-zinc-400">
+                  {error ?? track.artista_nome ?? "Artista Desconhecido"}
+                </p>
+              </div>
             </>
           ) : (
             <p className="text-sm text-zinc-500">Nada tocando</p>

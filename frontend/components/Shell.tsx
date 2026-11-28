@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useScan } from "@/lib/useScan";
 import type { Track } from "@/lib/api";
 import Duplicates from "./Duplicates";
+import EditDialog from "./EditDialog";
 import Library from "./Library";
 import Player from "./Player";
 import ScanBar from "./ScanBar";
@@ -19,6 +20,18 @@ export default function Shell() {
   const [queue, setQueue] = useState<Track[]>([]);
   const [current, setCurrent] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [editing, setEditing] = useState<Track | null>(null);
+
+  // Faixa salva: atualiza o que está na fila/tocando (sem reiniciar) e recarrega as listas
+  const saved = useCallback(
+    (t: Track) => {
+      setEditing(null);
+      setCurrent((c) => (c && c.id === t.id ? t : c));
+      setQueue((q) => q.map((x) => (x.id === t.id ? t : x)));
+      bump();
+    },
+    [bump],
+  );
 
   const play = useCallback((t: Track, q: Track[]) => {
     setCurrent(t);
@@ -72,6 +85,7 @@ export default function Shell() {
             currentId={current?.id ?? null}
             playing={playing}
             onPlay={play}
+            onEdit={setEditing}
           />
         </div>
         <div hidden={tab !== "duplicates"}>
@@ -86,6 +100,10 @@ export default function Shell() {
           />
         </div>
       </main>
+
+      {editing && (
+        <EditDialog key={editing.id} track={editing} onClose={() => setEditing(null)} onSaved={saved} />
+      )}
 
       <Player
         track={current}

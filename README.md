@@ -27,7 +27,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Streaming de áudio nativo com suporte a cabeçalho HTTP `Range` (seek).
 - [x] Processamento assíncrono em background com endpoint de progresso (`GET /api/scan/status`).
 - [x] Scan incremental (`mtime` + tamanho) e detecção de arquivos órfãos (`is_missing`).
-- [ ] Extração e cache de capas de álbuns (`GET /api/albums/:id/cover`).
+- [x] Extração e cache de capas de álbuns (`GET /api/albums/:id/cover`), embutidas ou externas (`cover.jpg`, `folder.jpg`…).
 
 ### Duplicatas e Qualidade
 - [x] Detecção em 4 camadas: nome+tamanho, hash parcial (início/fim), hash completo e fingerprint acústico (`chromaprint`).
@@ -35,8 +35,8 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Resolução interativa de duplicatas pelo usuário (manter, inverter ou ignorar falso positivo), com aba "Duplicatas" no frontend.
 
 ### Metadados e Organização
-- [ ] Edição de metadados com gravação física nos arquivos de áudio.
-- [ ] Sugestão de autocompletar para artistas e álbuns existentes.
+- [x] Edição de metadados com gravação física nos arquivos de áudio (MP3, FLAC, M4A, OGG e WAV com ID3), pela interface ou por `PATCH /api/tracks/{id}/metadata`.
+- [x] Sugestão de autocompletar para artistas e álbuns existentes (`GET /api/suggestions`, sem acentos e tolerante a erros de digitação).
 - [ ] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run`).
 
 ### Segurança e Interface
@@ -97,6 +97,12 @@ Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 > A lixeira já recebe os arquivos descartados (`TRASH_DIR` + auditoria em `trashed_items`);
 > listar/restaurar/excluir definitivamente continua na Fase 5.
 
+> **Metadados e capas:** a edição grava as tags numa cópia temporária e só então substitui o
+> arquivo (se algo falhar, o original fica intacto); depois o banco é preenchido relendo o arquivo,
+> então um novo scan não vê nada de novo. A capa do álbum vem da imagem embutida (que vai para
+> `COVERS_DIR`) ou de `cover/folder/front.jpg|png|webp` na pasta; o "Álbum Desconhecido" não recebe capa.
+> Após atualizar, rode `alembic upgrade head` (nova coluna `albums.capa_verificada`).
+
 > O estado do scan fica na memória do processo: rode o uvicorn com um único worker (o padrão).
 > Se você já tem um banco, rode `alembic upgrade head` para criar as colunas `mtime`, `bitrate` e `is_missing`.
 
@@ -148,7 +154,8 @@ docker compose up --build
 | `GET` | `/api/duplicates` | Lista grupos de duplicatas pendentes (recomendada + duplicatas) |
 | `POST` | `/api/duplicates/detect` | Reanalisa duplicatas em background, sem reescanear o disco |
 | `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |
-| `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico |
+| `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico (só os campos enviados; `null`/`""` apaga a tag) |
+| `GET` | `/api/suggestions?q=&tipo=` | Sugestões de artistas/álbuns já existentes (`tipo`: `artista`, `album` ou `todos`) |
 | `POST` | `/api/organize` | Organiza arquivos no disco (`dry_run=true` para pré-visualização) |
 | `DELETE` | `/api/tracks/{id}` | Move faixa para a lixeira intermediária |
 | `GET` | `/api/trash` | Lista arquivos presentes na lixeira |

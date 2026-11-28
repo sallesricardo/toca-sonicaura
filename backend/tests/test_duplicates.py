@@ -17,6 +17,8 @@ from app.main import app
 from app.services import fingerprint as fp
 from app.services.duplicates import quality_key
 
+pytestmark = pytest.mark.usefixtures("clean_db")
+
 client = TestClient(app)
 
 
@@ -37,20 +39,6 @@ def write_wav(path: str, value: int, seconds: float = 1.0) -> None:
         f.setsampwidth(2)
         f.setframerate(8000)
         f.writeframes(value.to_bytes(2, "little", signed=True) * int(8000 * seconds))
-
-
-@pytest.fixture(autouse=True)
-def clean_db():
-    """Cada teste começa com a biblioteca e a lixeira vazias."""
-    db = SessionLocal()
-    try:
-        for model in (models.TrashedItem, models.Track, models.Album, models.Artist):
-            db.query(model).delete()
-        db.commit()
-    finally:
-        db.close()
-    shutil.rmtree(get_settings().TRASH_DIR, ignore_errors=True)
-    yield
 
 
 @pytest.fixture

@@ -56,7 +56,10 @@ class Album(Base):
         ForeignKey("artists.id"), index=True, nullable=True
     )
     ano: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Nome do arquivo no cache (COVERS_DIR) ou caminho absoluto de uma capa externa
     capa_caminho: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    # Já procuramos capa para este álbum (evita reabrir os arquivos a cada scan)
+    capa_verificada: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -123,6 +126,14 @@ class Track(Base):
     @property
     def album_titulo(self) -> Optional[str]:
         return self.album.titulo if self.album else None
+
+    @property
+    def album_artista_nome(self) -> Optional[str]:
+        return self.album.artista.nome if self.album and self.album.artista else None
+
+    @property
+    def has_cover(self) -> bool:
+        return bool(self.album and self.album.capa_caminho)
 
 
 class TrashedItem(Base):

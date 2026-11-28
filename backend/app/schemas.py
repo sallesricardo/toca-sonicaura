@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class UserBase(BaseModel):
@@ -66,6 +66,8 @@ class TrackRead(TrackBase):
     id: int
     artista_nome: Optional[str] = None
     album_titulo: Optional[str] = None
+    album_artista_nome: Optional[str] = None
+    has_cover: bool = False
     file_hash: Optional[str] = None
     partial_hash: Optional[str] = None
     duplicate_of_id: Optional[int] = None
@@ -130,3 +132,35 @@ class ResolveResult(BaseModel):
     action: ResolveAction
     kept_track_id: Optional[int] = None
     trashed_track_id: Optional[int] = None
+
+
+class MetadataUpdate(BaseModel):
+    """Campos enviados são gravados no arquivo; `null` ou "" apaga a tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    titulo: Optional[str] = Field(None, max_length=255)
+    artista: Optional[str] = Field(None, max_length=255)
+    album: Optional[str] = Field(None, max_length=255)
+    album_artista: Optional[str] = Field(None, max_length=255)
+    numero_faixa: Optional[int] = Field(None, ge=1, le=9999)
+    genero: Optional[str] = Field(None, max_length=100)
+    ano: Optional[int] = Field(None, ge=1000, le=2200)
+
+
+class ArtistSuggestion(BaseModel):
+    id: int
+    nome: str
+    total_faixas: int
+
+
+class AlbumSuggestion(BaseModel):
+    id: int
+    titulo: str
+    artista_nome: Optional[str] = None
+    total_faixas: int
+
+
+class SuggestionsRead(BaseModel):
+    artistas: List[ArtistSuggestion] = []
+    albuns: List[AlbumSuggestion] = []
