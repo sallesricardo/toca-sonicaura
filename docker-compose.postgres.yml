@@ -1,0 +1,45 @@
+services:
+  db:
+    image: postgres:19
+    container_name: toca-sonicaura-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${TOCA_DB:-tocadb}
+      POSTGRES_USER: ${TOCA_USER:-tocauser}
+      POSTGRES_PASSWORD: ${TOCA_PASS:-tocapass}
+    volumes:
+      - postgres_data:/var/lib/postgresql/19/docker
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${TOCA_USER:-tocauser} -d ${TOCA_DB:-tocadb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: ./backend
+    ports:
+      - "8009:8000"
+    environment:
+      DATABASE_URL: ${DB_URL:-postgresql+psycopg://${TOCA_USER:-tocauser}:${TOCA_PASS:-tocapass}@db:5432/${TOCA_DB:-tocadb}}
+      MUSIC_DIR: /app/musicas
+      TRASH_DIR: /app/trash
+      COVERS_DIR: /app/data/covers
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    volumes:
+      # Sua biblioteca de músicas (altere o caminho da esquerda)
+      - ${MUSIC_HOST_DIR:-./musicas}:/app/musicas
+      - ./data/backend:/app/data
+      - ./data/trash:/app/trash
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:8000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
