@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from app.database import SessionLocal
+from app.services.duplicates import detect_duplicates
 from app.services.scanner import scan_directory
 
 MAX_ERRORS_KEPT = 50
@@ -30,6 +31,12 @@ class ScanState:
         self.error_count = 0
         self.errors: List[str] = []
         self.current_file: Optional[str] = None
+        self.kind = "scan"
+        self.phase: Optional[str] = None
+        self.scanned = 0
+        self.duplicate_groups = 0
+        self.duplicate_tracks = 0
+        self.fingerprint_enabled = False
         self.fatal_error: Optional[str] = None
         self.started_at: Optional[datetime] = None
         self.finished_at: Optional[datetime] = None
@@ -50,6 +57,25 @@ class ScanState:
             elif outcome == "unchanged":
                 self.unchanged += 1
 
+    def add_total(self, n: int) -> None:
+        with self._lock:
+            self.total += n
+
+    def tick(self, path: str = "") -> None:
+        """Avanço genérico (fase de duplicatas): só conta o progresso."""
+        with self._lock:
+            self.processed += 1
+            if path:
+                self.current_file = path
+
+    def set_phase(self, phase: str) -> None:
+        with self._lock:
+            if self.phase == "scan":
+                self.scanned = self.total
+            self.phase = phase
+            self.total = self.processed = 0
+            self.current_file = None
+
     def add_error(self, message: str) -> None:
         with self._lock:
             self.error_count += 1
@@ -57,11 +83,16 @@ class ScanState:
                 self.errors.append(message)
 
     # --- controle ---------------------------------------------------------
-    def try_start(self, music_dir: str) -> bool:
+    def try_start(self, music_dir: str, kind: str = "scan") -> bool:
         with self._lock:
             if self.state == "running":
                 return False
             self.id = uuid.uuid4().hex
+            self.kind = kind
+            self.phase = "scan" if kind == "scan" else "duplicates"
+            self.scanned = 0
+            self.duplicate_groups = self.duplicate_tracks = 0
+            self.fingerprint_enabled = False
             self.state = "running"
             self.music_dir = music_dir
             self.total = self.processed = 0
@@ -77,7 +108,11 @@ class ScanState:
     def finish(self, result: Optional[Dict[str, Any]], fatal: Optional[str]) -> None:
         with self._lock:
             if result is not None:
-                self.missing = result["missing"]
+                self.missing = result.get("missing", self.missing)
+                self.duplicate_groups = result.get("groups", 0)
+                self.duplicate_tracks = result.get("duplicates", 0)
+                self.fingerprint_enabled = result.get("fingerprint", False)
+            self.phase = None
             self.fatal_error = fatal
             self.state = "failed" if fatal else "completed"
             self.current_file = None
@@ -98,6 +133,12 @@ class ScanState:
                 "error_count": self.error_count,
                 "errors": list(self.errors),
                 "current_file": self.current_file,
+                "kind": self.kind,
+                "phase": self.phase,
+                "scanned": self.scanned,
+                "duplicate_groups": self.duplicate_groups,
+                "duplicate_tracks": self.duplicate_tracks,
+                "fingerprint_enabled": self.fingerprint_enabled,
                 "fatal_error": self.fatal_error,
                 "started_at": self.started_at,
                 "finished_at": self.finished_at,
@@ -107,10 +148,14 @@ class ScanState:
 scan_state = ScanState()
 
 
-def _run(music_dir: str) -> None:
+def _run(music_dir: str, kind: str) -> None:
     db = SessionLocal()
     try:
-        result = scan_directory(db, music_dir, progress=scan_state)
+        result: Dict[str, Any] = {}
+        if kind == "scan":
+            result.update(scan_directory(db, music_dir, progress=scan_state))
+            scan_state.set_phase("duplicates")
+        result.update(detect_duplicates(db, progress=scan_state))
         scan_state.finish(result, None)
     except Exception as e:  # falha geral (ex.: diretório sumiu no meio)
         scan_state.finish(None, str(e))
@@ -118,9 +163,12 @@ def _run(music_dir: str) -> None:
         db.close()
 
 
-def start_scan(music_dir: str) -> bool:
-    """Inicia o scan em background. Retorna False se já houver um em andamento."""
-    if not scan_state.try_start(music_dir):
+def start_scan(music_dir: str, kind: str = "scan") -> bool:
+    """Inicia o job em background (kind: "scan" = scan + duplicatas, "detect" = só duplicatas).
+
+    Retorna False se já houver um job em andamento.
+    """
+    if not scan_state.try_start(music_dir, kind):
         return False
-    threading.Thread(target=_run, args=(music_dir,), name="scan", daemon=True).start()
+    threading.Thread(target=_run, args=(music_dir, kind), name=kind, daemon=True).start()
     return True

@@ -90,7 +90,7 @@ def test_scan_and_stream_with_range():
         assert scan_res.status_code == 202
         scan_data = wait_scan()
         assert scan_data["state"] == "completed"
-        assert scan_data["total"] == 1
+        assert scan_data["scanned"] == 1
         assert scan_data["added"] == 1
         assert scan_data["error_count"] == 0
 
@@ -203,7 +203,7 @@ def test_incremental_scan_and_orphans():
         assert client.post("/api/scan", json={"music_dir": d}).status_code == 202
         st = wait_scan()
         assert (st["added"], st["updated"], st["unchanged"]) == (2, 0, 0)
-        assert st["processed"] == 2
+        assert st["scanned"] == 2
         assert titles() == {f"A {tag}", f"B {tag}"}
 
         # 2º scan sem mudanças: tudo pulado

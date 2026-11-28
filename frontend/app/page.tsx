@@ -1,5 +1,5 @@
-import Library from "@/components/Library";
+import Shell from "@/components/Shell";
 
 export default function Home() {
-  return <Library />;
+  return <Shell />;
 }

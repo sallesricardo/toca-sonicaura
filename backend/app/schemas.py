@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import Enum
 from typing import Optional, List
 from pydantic import BaseModel, ConfigDict
 
@@ -67,7 +68,6 @@ class TrackRead(TrackBase):
     album_titulo: Optional[str] = None
     file_hash: Optional[str] = None
     partial_hash: Optional[str] = None
-    fingerprint: Optional[str] = None
     duplicate_of_id: Optional[int] = None
     duplicate_method: Optional[str] = None
     duplicate_confidence: Optional[float] = None
@@ -95,6 +95,12 @@ class ScanStatus(BaseModel):
     error_count: int = 0
     errors: List[str] = []
     current_file: Optional[str] = None
+    kind: str = "scan"  # scan | detect
+    phase: Optional[str] = None  # scan | duplicates
+    scanned: int = 0  # arquivos de áudio encontrados no scan
+    duplicate_groups: int = 0
+    duplicate_tracks: int = 0
+    fingerprint_enabled: bool = False
     fatal_error: Optional[str] = None
     started_at: Optional[datetime] = None
     finished_at: Optional[datetime] = None
@@ -103,3 +109,24 @@ class ScanStatus(BaseModel):
 class HealthRead(BaseModel):
     status: str
     service: str
+
+
+class DuplicateGroup(BaseModel):
+    original: TrackRead  # faixa recomendada (melhor qualidade)
+    duplicates: List[TrackRead]
+
+
+class ResolveAction(str, Enum):
+    keep = "keep"  # mantém a recomendada, duplicata vai para a lixeira
+    invert = "invert"  # mantém a duplicata, a recomendada vai para a lixeira
+    ignore = "ignore"  # falso positivo: mantém ambas
+
+
+class ResolveRequest(BaseModel):
+    action: ResolveAction
+
+
+class ResolveResult(BaseModel):
+    action: ResolveAction
+    kept_track_id: Optional[int] = None
+    trashed_track_id: Optional[int] = None

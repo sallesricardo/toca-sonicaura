@@ -174,9 +174,11 @@ def _is_inside(path: str, base: str) -> bool:
         return False
 
 
-def _list_audio_files(base_dir: str) -> List[str]:
+def _list_audio_files(base_dir: str, skip_dir: Optional[str] = None) -> List[str]:
     found: List[str] = []
-    for root, _, files in os.walk(base_dir):
+    for root, dirs, files in os.walk(base_dir):
+        if skip_dir:  # nunca indexar a lixeira, mesmo que fique dentro da biblioteca
+            dirs[:] = [d for d in dirs if os.path.abspath(os.path.join(root, d)) != skip_dir]
         for file in sorted(files):
             if Path(file).suffix.lower() in SUPPORTED_EXTENSIONS:
                 found.append(os.path.join(root, file))
@@ -208,12 +210,16 @@ def scan_directory(
     configured_music_dir = os.path.abspath(settings.MUSIC_DIR)
     abs_base_dir = os.path.abspath(base_dir)
 
-    files = _list_audio_files(abs_base_dir)
+    files = _list_audio_files(abs_base_dir, os.path.abspath(settings.TRASH_DIR))
     if progress:
         progress.set_total(len(files))
 
     # Índice do que já existe no banco: caminho salvo -> faixa
-    existing_by_path = {t.caminho_arquivo: t for t in db.query(models.Track).all()}
+    # Faixas na lixeira ficam de fora: um arquivo novo no mesmo caminho vira uma faixa nova
+    existing_by_path = {
+        t.caminho_arquivo: t
+        for t in db.query(models.Track).filter(models.Track.is_deleted == False).all()
+    }
 
     seen_saved_paths = set()
     added = updated = unchanged = 0
@@ -260,6 +266,11 @@ def scan_directory(
                 existing.mtime = meta["mtime"]
                 existing.duracao_segundos = meta["duracao_segundos"]
                 existing.is_missing = False
+                # Conteúdo mudou: hashes/fingerprint e resolução de duplicata perdem a validade
+                existing.file_hash = None
+                existing.partial_hash = None
+                existing.fingerprint = None
+                existing.is_duplicate_resolved = False
                 updated += 1
                 outcome = "updated"
             else:

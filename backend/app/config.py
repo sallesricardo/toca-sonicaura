@@ -9,10 +9,12 @@ class Settings(BaseSettings):
     MUSIC_DIR: str = "./musicas"
     TRASH_DIR: str = "./trash"
     COVERS_DIR: str = "./data/covers"
-    PORT: int = 8009
+    PORT: int = 8000
+    # Camada 4 de duplicatas (CPU intensiva); precisa de libchromaprint/fpcalc + ffmpeg
+    ENABLE_FINGERPRINT: bool = True
     DEBUG: bool = False
     # Origens permitidas no CORS, separadas por vírgula
-    CORS_ORIGINS: str = "http://localhost:3001,http://127.0.0.1:3001"
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     # Autenticação JWT
     SECRET_KEY: str = "toca-sonicaura-secret-key-change-in-prod-1234567890"

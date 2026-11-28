@@ -1,5 +1,10 @@
 FROM python:3.13-slim
 
+# Fingerprint acústico (camada 4 de duplicatas): chromaprint + ffmpeg para decodificar
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libchromaprint1 \
+    && rm -rf /var/lib/apt/lists/*
+
 # uv para instalar as dependências a partir do uv.lock
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 

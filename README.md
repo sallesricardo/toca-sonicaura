@@ -30,9 +30,9 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [ ] Extração e cache de capas de álbuns (`GET /api/albums/:id/cover`).
 
 ### Duplicatas e Qualidade
-- [ ] Detecção em 4 camadas: nome+tamanho, hash parcial (início/fim), hash completo e fingerprint acústico (`chromaprint`).
-- [ ] Heurística de sugestão de original vs duplicata baseada em qualidade/bitrate.
-- [ ] Resolução interativa de duplicatas pelo usuário (manter, inverter ou ignorar falso positivo).
+- [x] Detecção em 4 camadas: nome+tamanho, hash parcial (início/fim), hash completo e fingerprint acústico (`chromaprint`).
+- [x] Heurística de sugestão de original vs duplicata (sem perdas > bitrate > metadados > tamanho > mais antiga).
+- [x] Resolução interativa de duplicatas pelo usuário (manter, inverter ou ignorar falso positivo), com aba "Duplicatas" no frontend.
 
 ### Metadados e Organização
 - [ ] Edição de metadados com gravação física nos arquivos de áudio.
@@ -91,6 +91,12 @@ uvicorn app.main:app --reload
 
 Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 
+> **Duplicatas:** o scan roda a detecção ao terminar. Resoluções do usuário são preservadas
+> (um falso positivo "ignorado" não volta). Para o fingerprint acústico instale `ffmpeg` e
+> `libchromaprint` (`apt install ffmpeg libchromaprint1`); o Dockerfile já faz isso.
+> A lixeira já recebe os arquivos descartados (`TRASH_DIR` + auditoria em `trashed_items`);
+> listar/restaurar/excluir definitivamente continua na Fase 5.
+
 > O estado do scan fica na memória do processo: rode o uvicorn com um único worker (o padrão).
 > Se você já tem um banco, rode `alembic upgrade head` para criar as colunas `mtime`, `bitrate` e `is_missing`.
 
@@ -123,6 +129,7 @@ docker compose up --build
 | `COVERS_DIR` | `./data/covers` | Diretório de cache para capas extraídas. |
 | `PORT` | `8000` | Porta do servidor backend. |
 | `DEBUG` | `false` | Ativa recarregamento automático e logs detalhados. |
+| `ENABLE_FINGERPRINT` | `true` | Liga a camada 4 (fingerprint acústico; CPU intensiva). Exige `libchromaprint` e `ffmpeg` no sistema; se faltarem, a camada é pulada. |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origens permitidas no CORS, separadas por vírgula. |
 
 ---
@@ -138,8 +145,9 @@ docker compose up --build
 | `GET` | `/api/tracks` | Lista faixas indexadas com paginação e filtros (`q` busca em título, artista e álbum) |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |
 | `GET` | `/api/albums/{id}/cover` | Retorna a capa do álbum em cache |
-| `GET` | `/api/duplicates` | Lista grupos de duplicatas detectadas |
-| `POST` | `/api/duplicates/{id}/resolve` | Resolve o conflito de duplicata (manter, inverter, ignorar) |
+| `GET` | `/api/duplicates` | Lista grupos de duplicatas pendentes (recomendada + duplicatas) |
+| `POST` | `/api/duplicates/detect` | Reanalisa duplicatas em background, sem reescanear o disco |
+| `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |
 | `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico |
 | `POST` | `/api/organize` | Organiza arquivos no disco (`dry_run=true` para pré-visualização) |
 | `DELETE` | `/api/tracks/{id}` | Move faixa para a lixeira intermediária |

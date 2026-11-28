@@ -192,10 +192,10 @@ Ao detectar duas faixas equivalentes:
 
 ### Fase 3 — Detecção e Resolução de Duplicatas
 *Objetivo: Limpar a biblioteca com precisão.*
-- [ ] Cálculo de hash parcial (SHA-256 início + fim) e hash completo.
-- [ ] Integração com `chromaprint` / `pyacoustid` com armazenamento em campo `Text`.
-- [ ] Algoritmo de recomendação de faixa original (prioridade por formato/bitrate).
-- [ ] Endpoints e tela para listar e resolver duplicatas (manter recomendada, inverter ou ignorar).
+- [x] Cálculo de hash parcial (SHA-256 início + fim) e hash completo.
+- [x] Integração com `chromaprint` / `pyacoustid` com armazenamento em campo `Text`.
+- [x] Algoritmo de recomendação de faixa original (prioridade por formato/bitrate).
+- [x] Endpoints e tela para listar e resolver duplicatas (manter recomendada, inverter ou ignorar).
 
 ### Fase 4 — Edição de Metadados e Capas
 *Objetivo: Gerenciar tags e identidade visual da coleção.*
