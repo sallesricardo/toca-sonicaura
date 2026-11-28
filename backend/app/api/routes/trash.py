@@ -1,11 +1,13 @@
 import os
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 
 from app import models
+from app.api.deps import client_ip, require_user_if_protected
 from app.database import get_db
+from app.services import audit
 from app.schemas import RestoreResult, TrashItemRead
 from app.services.trash import (
     purge_from_trash,
@@ -66,7 +68,12 @@ def list_trash(db: Session = Depends(get_db)):
 
 
 @router.post("/{item_id}/restore", response_model=RestoreResult)
-def restore(item_id: int, db: Session = Depends(get_db)):
+def restore(
+    request: Request,
+    item_id: int,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Move o arquivo de volta ao caminho original (recriando pastas se preciso).
 
     Se o caminho original estiver ocupado, o arquivo volta com " (restaurada)" no nome.
@@ -89,18 +96,26 @@ def restore(item_id: int, db: Session = Depends(get_db)):
         db.rollback()
         undo_move(src, dest)  # devolve o arquivo à lixeira se o banco falhar
         raise HTTPException(status_code=500, detail=f"Falha ao atualizar o banco: {e}")
+    audit.record(db, "track_restored", username=user.username if user else None, target=f"#{item.track_id} {item.track.titulo}", detail={"renomeado": renamed}, ip=client_ip(request))
     return RestoreResult(
         track_id=item.track_id, caminho_arquivo=item.track.caminho_arquivo, renomeado=renamed
     )
 
 
 @router.delete("/{item_id}", status_code=204)
-def purge(item_id: int, db: Session = Depends(get_db)):
+def purge(
+    request: Request,
+    item_id: int,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Exclusão DEFINITIVA: apaga o arquivo do disco. Não há como desfazer."""
     item = _get_pending(db, item_id)
+    label = f"#{item.track_id} {item.track.titulo}"
     try:
         purge_from_trash(db, item)
         db.commit()
+        audit.record(db, "trash_purged", username=user.username if user else None, target=label, ip=client_ip(request))
     except ValueError as e:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(e))

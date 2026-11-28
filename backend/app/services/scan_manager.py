@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from app.database import SessionLocal
+from app.services import audit
 from app.services.duplicates import detect_duplicates
 from app.services.scanner import scan_directory
 
@@ -148,7 +149,7 @@ class ScanState:
 scan_state = ScanState()
 
 
-def _run(music_dir: str, kind: str) -> None:
+def _run(music_dir: str, kind: str, actor: Optional[str] = None) -> None:
     db = SessionLocal()
     try:
         result: Dict[str, Any] = {}
@@ -157,18 +158,25 @@ def _run(music_dir: str, kind: str) -> None:
             scan_state.set_phase("duplicates")
         result.update(detect_duplicates(db, progress=scan_state))
         scan_state.finish(result, None)
+        snap = scan_state.snapshot()
+        audit.record(
+            None, "scan_finished" if kind == "scan" else "duplicates_detected", username=actor,
+            target=music_dir,
+            detail={k: snap[k] for k in ("added", "updated", "missing", "error_count", "duplicate_groups", "duplicate_tracks")},
+        )
     except Exception as e:  # falha geral (ex.: diretório sumiu no meio)
         scan_state.finish(None, str(e))
+        audit.record(None, "scan_failed", username=actor, target=music_dir, detail={"error": str(e)})
     finally:
         db.close()
 
 
-def start_scan(music_dir: str, kind: str = "scan") -> bool:
+def start_scan(music_dir: str, kind: str = "scan", actor: Optional[str] = None) -> bool:
     """Inicia o job em background (kind: "scan" = scan + duplicatas, "detect" = só duplicatas).
 
     Retorna False se já houver um job em andamento.
     """
     if not scan_state.try_start(music_dir, kind):
         return False
-    threading.Thread(target=_run, args=(music_dir, kind), name=kind, daemon=True).start()
+    threading.Thread(target=_run, args=(music_dir, kind, actor), name=kind, daemon=True).start()
     return True

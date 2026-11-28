@@ -2,6 +2,38 @@ export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 ).replace(/\/$/, "");
 
+
+const TOKEN_KEY = "sonicaura:token";
+export const UNAUTHORIZED_EVENT = "sonicaura:unauthorized";
+
+export function getToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setToken(token: string | null): void {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {}
+}
+
+/** fetch com o token (se houver). Um 401 limpa um token inválido e avisa a UI para pedir login. */
+export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = getToken();
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
+  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/login")) {
+    if (token) setToken(null);
+    window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  return res;
+}
+
 export type Track = {
   id: number;
   titulo: string;
@@ -51,15 +83,167 @@ export type ScanStatus = {
   fatal_error: string | null;
 };
 
-export async function fetchTracks(
-  q: string,
+export type TrackQuery = {
+  q?: string;
+  artistaId?: number;
+  albumId?: number;
+  genero?: string;
+  ano?: number;
+  formato?: string;
+  sort?: "artista" | "titulo" | "album" | "ano" | "duracao" | "adicionada";
+  order?: "asc" | "desc";
+  skip?: number;
+  limit?: number;
+};
+
+export type Page<T> = { items: T[]; total: number };
+
+export async function fetchTracks(opts: TrackQuery, signal?: AbortSignal): Promise<Page<Track>> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 100) });
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.artistaId != null) params.set("artista_id", String(opts.artistaId));
+  if (opts.albumId != null) params.set("album_id", String(opts.albumId));
+  if (opts.genero) params.set("genero", opts.genero);
+  if (opts.ano != null) params.set("ano", String(opts.ano));
+  if (opts.formato) params.set("formato", opts.formato);
+  if (opts.sort) params.set("sort", opts.sort);
+  if (opts.order) params.set("order", opts.order);
+  if (opts.skip) params.set("skip", String(opts.skip));
+  const res = await apiFetch(`/api/tracks?${params}`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao listar faixas"));
+  const items: Track[] = await res.json();
+  return { items, total: Number(res.headers.get("X-Total-Count") ?? items.length) };
+}
+
+export type ArtistItem = { id: number; nome: string; total_albuns: number; total_faixas: number };
+export type AlbumItem = {
+  id: number;
+  titulo: string;
+  artista_nome: string | null;
+  ano: number | null;
+  total_faixas: number;
+  duracao_total: number;
+  has_cover: boolean;
+};
+
+export async function fetchArtists(
+  opts: { q?: string; sort?: "nome" | "faixas" | "albuns"; skip?: number; limit?: number },
   signal?: AbortSignal,
-): Promise<Track[]> {
-  const params = new URLSearchParams({ limit: "1000" });
-  if (q.trim()) params.set("q", q.trim());
-  const res = await fetch(`${API_URL}/api/tracks?${params}`, { signal });
-  if (!res.ok) throw new Error(`Falha ao listar faixas (HTTP ${res.status})`);
+): Promise<Page<ArtistItem>> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 100) });
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.sort) params.set("sort", opts.sort);
+  if (opts.skip) params.set("skip", String(opts.skip));
+  const res = await apiFetch(`/api/artists?${params}`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao listar artistas"));
+  const items: ArtistItem[] = await res.json();
+  return { items, total: Number(res.headers.get("X-Total-Count") ?? items.length) };
+}
+
+export async function fetchAlbums(
+  opts: {
+    q?: string;
+    artistaId?: number;
+    sort?: "titulo" | "artista" | "ano" | "recentes";
+    skip?: number;
+    limit?: number;
+  },
+  signal?: AbortSignal,
+): Promise<Page<AlbumItem>> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 100) });
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.artistaId != null) params.set("artista_id", String(opts.artistaId));
+  if (opts.sort) params.set("sort", opts.sort);
+  if (opts.skip) params.set("skip", String(opts.skip));
+  const res = await apiFetch(`/api/albums?${params}`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao listar álbuns"));
+  const items: AlbumItem[] = await res.json();
+  return { items, total: Number(res.headers.get("X-Total-Count") ?? items.length) };
+}
+
+export type Stats = {
+  total_faixas: number;
+  total_artistas: number;
+  total_albuns: number;
+  duracao_total: number;
+  tamanho_total: number;
+  formatos: { valor: string; total: number }[];
+  generos: { valor: string; total: number }[];
+  anos: { valor: string; total: number }[];
+  grupos_duplicatas: number;
+  itens_lixeira: number;
+};
+
+export async function fetchStats(signal?: AbortSignal): Promise<Stats> {
+  const res = await apiFetch(`/api/stats`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao carregar estatísticas"));
   return res.json();
+}
+
+export type Health = { status: string; auth_required: boolean; registration_open: boolean };
+
+export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
+  const res = await apiFetch(`/api/health`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export type AuditEntry = {
+  id: number;
+  created_at: string | null;
+  username: string | null;
+  action: string;
+  target: string | null;
+  detail: Record<string, unknown> | null;
+  ip: string | null;
+};
+
+export async function fetchAudit(
+  opts: { action?: string; q?: string; skip?: number; limit?: number },
+  signal?: AbortSignal,
+): Promise<{ total: number; items: AuditEntry[] }> {
+  const params = new URLSearchParams({ limit: String(opts.limit ?? 50) });
+  if (opts.action) params.set("action", opts.action);
+  if (opts.q?.trim()) params.set("q", opts.q.trim());
+  if (opts.skip) params.set("skip", String(opts.skip));
+  const res = await apiFetch(`/api/audit?${params}`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao carregar a atividade"));
+  return res.json();
+}
+
+/** Entra e guarda o token. Devolve o nome do usuário. */
+export async function login(username: string, password: string): Promise<string> {
+  const res = await apiFetch(`/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao entrar"));
+  const body = await res.json();
+  setToken(body.access_token);
+  return username.trim();
+}
+
+export async function register(username: string, password: string): Promise<void> {
+  const res = await apiFetch(`/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const d = body?.detail;
+    throw new Error(
+      typeof d === "string" ? d : Array.isArray(d) ? "Usuário ou senha inválidos." : `Falha ao cadastrar (HTTP ${res.status})`,
+    );
+  }
+}
+
+export async function fetchMe(): Promise<string | null> {
+  if (!getToken()) return null;
+  const res = await apiFetch(`/api/auth/me`, { cache: "no-store" });
+  if (!res.ok) return null;
+  return (await res.json()).username;
 }
 
 export type JobKind = "scan" | "detect";
@@ -67,7 +251,7 @@ export type JobKind = "scan" | "detect";
 /** Inicia o job em background. Se já houver um em andamento (409), apenas o acompanha. */
 export async function startJob(kind: JobKind): Promise<ScanStatus> {
   const path = kind === "scan" ? "/api/scan" : "/api/duplicates/detect";
-  const res = await fetch(`${API_URL}${path}`, { method: "POST" });
+  const res = await apiFetch(path, { method: "POST" });
   if (res.status === 409) return fetchScanStatus();
   if (!res.ok) {
     const body = await res.json().catch(() => null);
@@ -77,13 +261,13 @@ export async function startJob(kind: JobKind): Promise<ScanStatus> {
 }
 
 export async function fetchScanStatus(): Promise<ScanStatus> {
-  const res = await fetch(`${API_URL}/api/scan/status`, { cache: "no-store" });
+  const res = await apiFetch(`/api/scan/status`, { cache: "no-store" });
   if (!res.ok) throw new Error(`Falha ao consultar o scan (HTTP ${res.status})`);
   return res.json();
 }
 
 export async function fetchDuplicates(signal?: AbortSignal): Promise<DuplicateGroup[]> {
-  const res = await fetch(`${API_URL}/api/duplicates`, { signal, cache: "no-store" });
+  const res = await apiFetch(`/api/duplicates`, { signal, cache: "no-store" });
   if (!res.ok) throw new Error(`Falha ao listar duplicatas (HTTP ${res.status})`);
   return res.json();
 }
@@ -92,7 +276,7 @@ export async function resolveDuplicate(
   trackId: number,
   action: ResolveAction,
 ): Promise<void> {
-  const res = await fetch(`${API_URL}/api/duplicates/${trackId}/resolve`, {
+  const res = await apiFetch(`/api/duplicates/${trackId}/resolve`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action }),
@@ -117,7 +301,7 @@ export type MetadataPayload = {
 
 /** Grava as tags no arquivo de áudio e devolve a faixa atualizada. */
 export async function updateMetadata(trackId: number, payload: MetadataPayload): Promise<Track> {
-  const res = await fetch(`${API_URL}/api/tracks/${trackId}/metadata`, {
+  const res = await apiFetch(`/api/tracks/${trackId}/metadata`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -147,7 +331,7 @@ export async function fetchSuggestions(
   signal?: AbortSignal,
 ): Promise<Suggestions> {
   const params = new URLSearchParams({ q, tipo, limit: "6" });
-  const res = await fetch(`${API_URL}/api/suggestions?${params}`, { signal });
+  const res = await apiFetch(`/api/suggestions?${params}`, { signal });
   if (!res.ok) throw new Error(`Falha ao buscar sugestões (HTTP ${res.status})`);
   return res.json();
 }
@@ -176,13 +360,13 @@ export type TrashItem = {
 
 /** Move a faixa para a lixeira (o arquivo não é apagado). */
 export async function deleteTrack(trackId: number): Promise<TrashItem> {
-  const res = await fetch(`${API_URL}/api/tracks/${trackId}`, { method: "DELETE" });
+  const res = await apiFetch(`/api/tracks/${trackId}`, { method: "DELETE" });
   if (!res.ok) throw new Error(await errorMessage(res, "Falha ao mover para a lixeira"));
   return res.json();
 }
 
 export async function fetchTrash(signal?: AbortSignal): Promise<TrashItem[]> {
-  const res = await fetch(`${API_URL}/api/trash`, { signal, cache: "no-store" });
+  const res = await apiFetch(`/api/trash`, { signal, cache: "no-store" });
   if (!res.ok) throw new Error(`Falha ao listar a lixeira (HTTP ${res.status})`);
   return res.json();
 }
@@ -190,14 +374,14 @@ export async function fetchTrash(signal?: AbortSignal): Promise<TrashItem[]> {
 export async function restoreTrashItem(
   id: number,
 ): Promise<{ track_id: number; caminho_arquivo: string; renomeado: boolean }> {
-  const res = await fetch(`${API_URL}/api/trash/${id}/restore`, { method: "POST" });
+  const res = await apiFetch(`/api/trash/${id}/restore`, { method: "POST" });
   if (!res.ok) throw new Error(await errorMessage(res, "Falha ao restaurar"));
   return res.json();
 }
 
 /** Exclusão DEFINITIVA do arquivo. */
 export async function purgeTrashItem(id: number): Promise<void> {
-  const res = await fetch(`${API_URL}/api/trash/${id}`, { method: "DELETE" });
+  const res = await apiFetch(`/api/trash/${id}`, { method: "DELETE" });
   if (!res.ok) throw new Error(await errorMessage(res, "Falha ao excluir"));
 }
 
@@ -228,7 +412,7 @@ export const DEFAULT_TEMPLATE = "{Artista}/{Álbum}/{Número} - {Título}.{ext}"
 
 /** Sem `planHash` só simula (dry_run). Com `planHash` executa o plano pré-visualizado. */
 export async function organize(template: string, planHash?: string): Promise<OrganizeResult> {
-  const res = await fetch(`${API_URL}/api/organize?dry_run=${planHash ? "false" : "true"}`, {
+  const res = await apiFetch(`/api/organize?dry_run=${planHash ? "false" : "true"}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ template, ...(planHash ? { plan_hash: planHash } : {}) }),

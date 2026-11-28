@@ -1,5 +1,9 @@
 from functools import lru_cache
+from typing import Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEFAULT_SECRET_KEY = "toca-sonicaura-secret-key-change-in-prod-1234567890"
 
 
 class Settings(BaseSettings):
@@ -18,10 +22,27 @@ class Settings(BaseSettings):
     # Origens permitidas no CORS, separadas por vírgula
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
+    # Se True, rotas que alteram dados (e o log de atividade) exigem login.
+    AUTH_REQUIRED_FOR_CHANGES: bool = False
+    # None = automático: aberto, exceto com proteção ligada e já existindo usuários.
+    ALLOW_REGISTRATION: Optional[bool] = None
+
     # Autenticação JWT
-    SECRET_KEY: str = "toca-sonicaura-secret-key-change-in-prod-1234567890"
+    SECRET_KEY: str = DEFAULT_SECRET_KEY
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 dias
+    # Limite de tentativas de login por IP+usuário na janela (0 desliga)
+    LOGIN_MAX_ATTEMPTS: int = 5
+    LOGIN_WINDOW_SECONDS: int = 300
+
+
+def validate_settings(settings: "Settings") -> None:
+    """Recusa configurações inseguras: proteção ligada com o segredo JWT público do código."""
+    if settings.SECRET_KEY == DEFAULT_SECRET_KEY and settings.AUTH_REQUIRED_FOR_CHANGES:
+        raise RuntimeError(
+            "AUTH_REQUIRED_FOR_CHANGES=true exige trocar SECRET_KEY (o valor padrão é público). "
+            "Gere um com: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
+        )
 
 
 @lru_cache

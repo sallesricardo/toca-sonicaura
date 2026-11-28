@@ -42,6 +42,10 @@ def stream_track(
     else:
         full_path = os.path.join(music_dir, track.caminho_arquivo)
 
+    # Defesa em profundidade: só servimos arquivos de áudio, nunca um arquivo qualquer do disco
+    if Path(full_path).suffix.lstrip(".").lower() not in MIME_TYPES:
+        raise HTTPException(status_code=404, detail="Formato de áudio não suportado")
+
     if not os.path.isfile(full_path):
         raise HTTPException(
             status_code=404,

@@ -1,18 +1,24 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app import models
 from app.schemas import UserCreate, UserRead, Token, UserLogin
 from app.services.auth import hash_password, verify_password, create_access_token
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, client_ip, registration_open
+from app.services import audit, ratelimit
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
-def register(user_in: UserCreate, db: Session = Depends(get_db)):
+def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db)):
     """Cria uma nova conta de usuário com senha hasheada (bcrypt)."""
+    if not registration_open(db):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="O cadastro de novos usuários está desativado.",
+        )
     username_clean = user_in.username.strip()
     if not username_clean:
         raise HTTPException(
@@ -40,19 +46,31 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
     db.add(user)
     db.commit()
     db.refresh(user)
+    audit.record(db, "register", username=user.username, ip=client_ip(request))
     return user
 
 
 @router.post("/login", response_model=Token)
-def login(payload: UserLogin, db: Session = Depends(get_db)):
+def login(request: Request, payload: UserLogin, db: Session = Depends(get_db)):
     """Autentica o usuário e retorna o token de acesso JWT Bearer."""
     username_clean = payload.username.strip()
+    ip = client_ip(request)
+    wait = ratelimit.retry_after(ip, username_clean)
+    if wait:
+        audit.record(db, "login_blocked", username=username_clean[:100] or None, ip=ip)
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"Muitas tentativas de login. Tente novamente em {wait} s.",
+            headers={"Retry-After": str(wait)},
+        )
     user = (
         db.query(models.User)
         .filter(models.User.username == username_clean)
         .first()
     )
     if not user or not verify_password(payload.password, user.hashed_password):
+        ratelimit.record_failure(ip, username_clean)
+        audit.record(db, "login_failed", username=username_clean[:100] or None, ip=ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Usuário ou senha incorretos.",
@@ -65,6 +83,8 @@ def login(payload: UserLogin, db: Session = Depends(get_db)):
             detail="Usuário inativo.",
         )
 
+    ratelimit.clear(ip, username_clean)
+    audit.record(db, "login_success", username=user.username, ip=ip)
     access_token = create_access_token(data={"sub": user.username})
     return {"access_token": access_token, "token_type": "bearer"}
 

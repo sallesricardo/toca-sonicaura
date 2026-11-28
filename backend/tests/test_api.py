@@ -38,32 +38,11 @@ def test_health():
     assert data["service"] == "toca-sonicaura"
 
 
-def test_create_and_list_track():
-    track_payload = {
-        "titulo": "Speak to Me",
-        "caminho_arquivo": "Pink Floyd/The Dark Side of the Moon/01 - Speak to Me.mp3",
-        "formato": "mp3",
-        "numero_faixa": 1,
-        "ano": 1973,
-    }
-    create_res = client.post("/api/tracks", json=track_payload)
-    assert create_res.status_code == 201
-    track = create_res.json()
-    assert track["titulo"] == "Speak to Me"
-    assert track["is_deleted"] is False
-    assert track["is_duplicate_resolved"] is False
-    track_id = track["id"]
-
-    # List tracks
-    list_res = client.get("/api/tracks")
-    assert list_res.status_code == 200
-    tracks = list_res.json()
-    assert any(t["id"] == track_id for t in tracks)
-
-    # Get single track
-    get_res = client.get(f"/api/tracks/{track_id}")
-    assert get_res.status_code == 200
-    assert get_res.json()["titulo"] == "Speak to Me"
+def test_legacy_write_routes_are_gone():
+    """Cadastro/edição direta de faixas (com caminho arbitrário) não existe mais na API."""
+    payload = {"titulo": "x", "caminho_arquivo": "/etc/passwd"}
+    assert client.post("/api/tracks", json=payload).status_code == 405
+    assert client.patch("/api/tracks/1", json={"titulo": "y"}).status_code == 405
 
 
 def test_scan_and_stream_with_range():

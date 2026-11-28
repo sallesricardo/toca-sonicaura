@@ -1,9 +1,12 @@
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
+from app import models
+from app.api.deps import client_ip, require_user_if_protected
 from app.config import get_settings
+from app.services import audit
 from app.database import get_db
 from app.schemas import OrganizeMove, OrganizeRequest, OrganizeResult
 from app.services.organizer import OrganizeError, Plan, TemplateError, build_plan, execute_plan
@@ -33,9 +36,11 @@ def _result(plan: Plan, dry_run: bool, moved: int = 0) -> OrganizeResult:
 
 @router.post("", response_model=OrganizeResult)
 def organize(
+    request: Request,
     body: Optional[OrganizeRequest] = None,
     dry_run: bool = Query(True, description="true = só simula (padrão). false = executa."),
     db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
 ):
     """Organiza os arquivos da biblioteca segundo um template de pastas/nomes.
 
@@ -70,4 +75,5 @@ def organize(
         moved = execute_plan(db, plan)
     except OrganizeError as e:
         raise HTTPException(status_code=500, detail=str(e))
+    audit.record(db, "organize_executed", username=user.username if user else None, target=template, detail={"movidas": moved}, ip=client_ip(request))
     return _result(plan, dry_run=False, moved=moved)

@@ -1,13 +1,15 @@
 import os
 from collections import defaultdict
-from typing import List
+from typing import List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.config import get_settings
+from app.api.deps import client_ip, require_user_if_protected
 from app.database import get_db
+from app.services import audit
 from app.schemas import (
     DuplicateGroup,
     ResolveAction,
@@ -63,18 +65,28 @@ def list_duplicates(db: Session = Depends(get_db)):
 
 
 @router.post("/detect", response_model=ScanStatus, status_code=202)
-def detect(db: Session = Depends(get_db)):
+def detect(
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Recalcula as duplicatas em segundo plano (sem reescanear o disco).
 
     Acompanhe em `GET /api/scan/status` (`kind: "detect"`).
     """
-    if not start_scan(os.path.abspath(get_settings().MUSIC_DIR), kind="detect"):
+    if not start_scan(os.path.abspath(get_settings().MUSIC_DIR), kind="detect", actor=user.username if user else None):
         raise HTTPException(status_code=409, detail="Já existe um scan em andamento.")
     return scan_state.snapshot()
 
 
 @router.post("/{track_id}/resolve", response_model=ResolveResult)
-def resolve(track_id: int, body: ResolveRequest, db: Session = Depends(get_db)):
+def resolve(
+    request: Request,
+    track_id: int,
+    body: ResolveRequest,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Resolve uma duplicata. `track_id` é o id da faixa marcada como duplicata."""
     dup = (
         db.query(models.Track)
@@ -96,6 +108,7 @@ def resolve(track_id: int, body: ResolveRequest, db: Session = Depends(get_db)):
     if body.action == ResolveAction.ignore:
         dup.is_duplicate_resolved = True
         db.commit()
+        audit.record(db, "duplicate_resolved", username=user.username if user else None, target=f"#{dup.id} {dup.titulo}", detail={"acao": "ignore"}, ip=client_ip(request))
         return ResolveResult(action=body.action, kept_track_id=None, trashed_track_id=None)
 
     # keep: duplicata vai para a lixeira. invert: a recomendada vai (a duplicata vira a principal).
@@ -127,4 +140,5 @@ def resolve(track_id: int, body: ResolveRequest, db: Session = Depends(get_db)):
         undo_move(src, dest)  # não deixa o arquivo "sumido" se o banco falhar
         raise HTTPException(status_code=500, detail=f"Falha ao atualizar o banco: {e}")
 
+    audit.record(db, "duplicate_resolved", username=user.username if user else None, target=f"#{trash.id} {trash.titulo}", detail={"acao": body.action.value, "mantida": keep.id}, ip=client_ip(request))
     return ResolveResult(action=body.action, kept_track_id=keep.id, trashed_track_id=trash.id)

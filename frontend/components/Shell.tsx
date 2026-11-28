@@ -1,31 +1,68 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useScan } from "@/lib/useScan";
-import { deleteTrack, type Track } from "@/lib/api";
+import { useHealth } from "@/lib/useHealth";
+import { usePlayerQueue } from "@/lib/usePlayerQueue";
+import { useShortcuts } from "@/lib/useShortcuts";
+import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, setToken, type Track } from "@/lib/api";
+import Activity from "./Activity";
 import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
-import Library from "./Library";
+import HelpDialog from "./HelpDialog";
+import LibraryBrowser from "./LibraryBrowser";
+import LoginDialog from "./LoginDialog";
 import Organize from "./Organize";
-import Player from "./Player";
+import Player, { type PlayerHandle } from "./Player";
+import QueuePanel from "./QueuePanel";
 import ScanBar from "./ScanBar";
 import TrashView from "./Trash";
 
-type Tab = "library" | "duplicates" | "trash" | "organize";
+type Tab = "library" | "duplicates" | "trash" | "organize" | "activity";
 type Notice = { kind: "ok" | "error"; text: string };
 
 export default function Shell() {
   const [tab, setTab] = useState<Tab>("library");
   const { scan, running, error, showResult, dataVersion, bump, start } = useScan();
+  const health = useHealth();
+  const pq = usePlayerQueue();
+  const playerRef = useRef<PlayerHandle>(null);
 
-  // Fila de reprodução: um "retrato" da lista no momento em que se deu play.
-  // Assim a faixa continua tocando mesmo que a busca ou a aba mudem.
-  const [queue, setQueue] = useState<Track[]>([]);
-  const [current, setCurrent] = useState<Track | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [editing, setEditing] = useState<Track | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [user, setUser] = useState<string | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
   const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ kind, text }), []);
+
+  // Avisos de sucesso somem sozinhos; erros ficam até serem dispensados
+  useEffect(() => {
+    if (notice?.kind !== "ok") return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  // Usuário logado (token guardado) e pedido de login quando o backend responde 401
+  useEffect(() => {
+    fetchMe()
+      .then(setUser)
+      .catch(() => {});
+    const onUnauthorized = () => {
+      setUser(null);
+      setLoginOpen(true);
+      notify("error", "Essa ação exige login. Entre para continuar.");
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, [notify]);
+
+  function logout() {
+    setToken(null);
+    setUser(null);
+    notify("ok", "Você saiu.");
+  }
 
   async function trashTrack(t: Track) {
     const ok = window.confirm(
@@ -34,6 +71,7 @@ export default function Shell() {
     if (!ok) return;
     try {
       await deleteTrack(t.id);
+      pq.removeIds([t.id], true);
       notify("ok", `“${t.titulo}” foi para a lixeira.`);
       bump();
     } catch (e) {
@@ -42,32 +80,39 @@ export default function Shell() {
   }
 
   // Faixa salva: atualiza o que está na fila/tocando (sem reiniciar) e recarrega as listas
+  const { update: updateQueued } = pq;
   const saved = useCallback(
     (t: Track) => {
       setEditing(null);
-      setCurrent((c) => (c && c.id === t.id ? t : c));
-      setQueue((q) => q.map((x) => (x.id === t.id ? t : x)));
+      updateQueued(t);
       bump();
     },
-    [bump],
+    [bump, updateQueued],
   );
 
-  const play = useCallback((t: Track, q: Track[]) => {
-    setCurrent(t);
-    setQueue(q);
-  }, []);
-
-  const index = current ? queue.findIndex((t) => t.id === current.id) : -1;
-  const step = (delta: number) => {
-    const next = queue[index + delta];
-    if (next) setCurrent(next);
-  };
+  useShortcuts({
+    toggle: () => playerRef.current?.toggle(),
+    seekBy: (s) => playerRef.current?.seekBy(s),
+    volumeBy: (d) => playerRef.current?.volumeBy(d),
+    mute: () => playerRef.current?.toggleMute(),
+    next: () => pq.next(),
+    prev: () => pq.prev(),
+    shuffle: pq.toggleShuffle,
+    repeat: pq.cycleRepeat,
+    queue: () => setQueueOpen((o) => !o),
+    focusSearch: () => {
+      setTab("library");
+      // a aba ainda está "hidden" neste instante: espera o React exibi-la
+      requestAnimationFrame(() => document.getElementById("library-search")?.focus());
+    },
+    help: () => setHelpOpen(true),
+  });
 
   const tabBtn = (id: Tab, label: string) => (
     <button
       onClick={() => setTab(id)}
       aria-current={tab === id ? "page" : undefined}
-      className={`rounded-full px-3 py-1.5 text-sm transition ${tab === id ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}
+      className={`shrink-0 rounded-full px-3 py-1.5 text-sm transition ${tab === id ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}
     >
       {label}
     </button>
@@ -76,24 +121,49 @@ export default function Shell() {
   return (
     <div className="flex h-dvh flex-col bg-zinc-950 text-zinc-100">
       <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
           <h1 className="text-lg font-semibold tracking-tight">
             Toca <span className="text-emerald-400">SonicAura</span>
           </h1>
-          <nav className="mr-auto flex gap-1" aria-label="Seções">
+          <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 sm:order-none sm:mx-0 sm:mr-auto sm:w-auto sm:px-0" aria-label="Seções">
             {tabBtn("library", "Biblioteca")}
             {tabBtn("duplicates", "Duplicatas")}
             {tabBtn("trash", "Lixeira")}
             {tabBtn("organize", "Organizar")}
+            {tabBtn("activity", "Atividade")}
           </nav>
-          <button
-            onClick={() => start("scan")}
-            disabled={running}
-            className="rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50"
-          >
-            {running ? "Trabalhando…" : "Escanear biblioteca"}
-          </button>
+          <div className="ml-auto flex items-center gap-2 sm:ml-0">
+            <button
+              onClick={() => setHelpOpen(true)}
+              aria-label="Atalhos de teclado"
+              title="Atalhos de teclado (?)"
+              className="hidden h-8 w-8 rounded-full border border-white/15 text-sm text-zinc-400 transition hover:bg-white/10 hover:text-white sm:block"
+            >
+              ?
+            </button>
+            {user ? (
+              <button onClick={logout} title="Sair" className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-zinc-300 transition hover:bg-white/10">
+                {user} · Sair
+              </button>
+            ) : (
+              <button onClick={() => setLoginOpen(true)} className="rounded-full border border-white/15 px-3 py-1.5 text-xs text-zinc-300 transition hover:bg-white/10">
+                Entrar
+              </button>
+            )}
+            <button
+              onClick={() => start("scan")}
+              disabled={running}
+              className="rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50"
+            >
+              {running ? "Trabalhando…" : "Escanear biblioteca"}
+            </button>
+          </div>
         </div>
+        {health.online === false && (
+          <div className="border-t border-red-400/20 bg-red-400/10 px-4 py-2 text-center text-xs text-red-200" role="alert">
+            Sem conexão com o backend. Tentando reconectar… (a música em reprodução continua se já foi carregada)
+          </div>
+        )}
         <ScanBar scan={scan} error={error} show={showResult} />
         {notice && (
           <div className="mx-auto flex max-w-5xl items-start gap-3 px-4 pb-3" role="status">
@@ -106,25 +176,30 @@ export default function Shell() {
       </header>
 
       <main className="flex-1 overflow-y-auto">
-        {/* Ambas as abas ficam montadas para preservar busca e rolagem */}
+        {/* Todas as abas ficam montadas para preservar busca, filtros e rolagem */}
         <div hidden={tab !== "library"}>
-          <Library
+          <LibraryBrowser
             dataVersion={dataVersion}
             scanning={running}
-            currentId={current?.id ?? null}
+            currentId={pq.current?.id ?? null}
             playing={playing}
-            onPlay={play}
+            onPlay={pq.play}
             onEdit={setEditing}
-            onDelete={trashTrack}
+            onTrash={trashTrack}
+            onEnqueue={pq.enqueue}
+            onPlayNext={pq.playNext}
+            onBulkTrashed={(ids) => pq.removeIds(ids, true)}
+            onChanged={bump}
+            onNotice={notify}
           />
         </div>
         <div hidden={tab !== "duplicates"}>
           <Duplicates
             dataVersion={dataVersion}
             scanning={running}
-            currentId={current?.id ?? null}
+            currentId={pq.current?.id ?? null}
             playing={playing}
-            onPlay={play}
+            onPlay={pq.play}
             onDetect={() => start("detect")}
             onChanged={bump}
           />
@@ -135,18 +210,56 @@ export default function Shell() {
         <div hidden={tab !== "organize"}>
           <Organize busy={running} onChanged={bump} onNotice={notify} />
         </div>
+        <div hidden={tab !== "activity"}>
+          <Activity dataVersion={dataVersion} />
+        </div>
       </main>
 
       {editing && (
         <EditDialog key={editing.id} track={editing} onClose={() => setEditing(null)} onSaved={saved} />
       )}
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {loginOpen && (
+        <LoginDialog
+          registrationOpen={health.registrationOpen}
+          authRequired={health.authRequired}
+          onClose={() => setLoginOpen(false)}
+          onLoggedIn={(name) => {
+            setUser(name);
+            setLoginOpen(false);
+            notify("ok", `Olá, ${name}!`);
+            bump();
+          }}
+        />
+      )}
 
+      {queueOpen && (
+        <QueuePanel
+          queue={pq.queue}
+          index={pq.index}
+          playing={playing}
+          onJump={pq.jump}
+          onRemove={(id) => pq.removeIds([id])}
+          onClear={() => pq.clear()}
+          onClose={() => setQueueOpen(false)}
+        />
+      )}
       <Player
-        track={current}
-        hasPrev={index > 0}
-        hasNext={index >= 0 && index < queue.length - 1}
-        onPrev={() => step(-1)}
-        onNext={() => step(1)}
+        ref={playerRef}
+        track={pq.current}
+        nonce={pq.nonce}
+        hasPrev={pq.hasPrev}
+        hasNext={pq.hasNext}
+        shuffle={pq.shuffle}
+        repeat={pq.repeat}
+        queueCount={pq.queue.length}
+        queueOpen={queueOpen}
+        onPrev={pq.prev}
+        onNext={() => pq.next()}
+        onEnded={() => pq.next(true)}
+        onToggleShuffle={pq.toggleShuffle}
+        onCycleRepeat={pq.cycleRepeat}
+        onToggleQueue={() => setQueueOpen((o) => !o)}
         onPlayingChange={setPlaying}
       />
     </div>

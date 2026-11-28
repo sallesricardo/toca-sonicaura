@@ -154,3 +154,19 @@ class TrashedItem(Base):
     )
 
     track: Mapped["Track"] = relationship()
+
+
+class AuditLog(Base):
+    """Registro de logins e ações administrativas (usuário é um snapshot, sem FK)."""
+
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
+    username: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    action: Mapped[str] = mapped_column(String(50), index=True, nullable=False)
+    target: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON
+    ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)

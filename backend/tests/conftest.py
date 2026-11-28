@@ -3,7 +3,8 @@ import os
 import tempfile
 
 _tmp = tempfile.mkdtemp(prefix="sonicaura-tests-")
-os.environ["DATABASE_URL"] = f"sqlite:///{os.path.join(_tmp, 'test.db')}"
+# TEST_DATABASE_URL permite rodar a suíte contra PostgreSQL (o banco é recriado do zero!)
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{os.path.join(_tmp, 'test.db')}"
 os.environ["MUSIC_DIR"] = os.path.join(_tmp, "musicas")
 os.environ["TRASH_DIR"] = os.path.join(_tmp, "trash")
 os.environ["COVERS_DIR"] = os.path.join(_tmp, "covers")
@@ -13,6 +14,8 @@ os.makedirs(os.environ["MUSIC_DIR"], exist_ok=True)
 from app.database import Base, engine  # noqa: E402
 import app.models  # noqa: E402,F401
 
+if os.environ.get("TEST_DATABASE_URL"):
+    Base.metadata.drop_all(bind=engine)
 Base.metadata.create_all(bind=engine)
 
 

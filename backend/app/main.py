@@ -1,9 +1,11 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.config import get_settings
+import logging
+
+from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog
 
 import app.models  # noqa: F401  garante que os modelos estejam registrados
 
@@ -11,6 +13,11 @@ import app.models  # noqa: F401  garante que os modelos estejam registrados
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Inicialização / Startup
+    validate_settings(get_settings())
+    if get_settings().SECRET_KEY == DEFAULT_SECRET_KEY:
+        logging.getLogger(__name__).warning(
+            "SECRET_KEY padrão em uso: defina uma própria no .env antes de expor o app fora do seu computador."
+        )
     Base.metadata.create_all(bind=engine)
     yield
     # Finalização / Shutdown
@@ -31,6 +38,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Total-Count"],
 )
 
 app.include_router(health.router, prefix="/api")
@@ -43,6 +51,8 @@ app.include_router(albums.router, prefix="/api")
 app.include_router(suggestions.router, prefix="/api")
 app.include_router(trash.router, prefix="/api")
 app.include_router(organize.router, prefix="/api")
+app.include_router(audit.router, prefix="/api")
+app.include_router(catalog.router, prefix="/api")
 
 
 def main():

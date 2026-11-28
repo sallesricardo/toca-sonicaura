@@ -1,10 +1,13 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
+from app.api.deps import client_ip, require_user_if_protected
 from app.database import get_db
+from app.services import audit
 from app import crud, models
-from app.schemas import MetadataUpdate, TrackRead, TrackCreate, TrackUpdate, TrashItemRead
+from app.schemas import MetadataUpdate, TrackRead, TrashItemRead
 from app.services.metadata import update_track_metadata
 from app.services.text import normalize
 from app.services.trash import move_to_trash, undo_move
@@ -13,8 +16,26 @@ from app.services.tags import TagWriteError
 router = APIRouter(prefix="/tracks", tags=["tracks"])
 
 
+def _order_by(sort: str, order: str):
+    """Ordenação estável: o critério pedido primeiro, depois o desempate pela ordem natural."""
+    desc = order == "desc"
+    primary = {
+        "artista": [models.Artist.nome, models.Album.titulo, models.Track.numero_faixa, models.Track.titulo],
+        "titulo": [models.Track.titulo],
+        "album": [models.Album.titulo, models.Track.numero_faixa],
+        "ano": [models.Track.ano],
+        "duracao": [models.Track.duracao_segundos],
+        "adicionada": [models.Track.created_at],
+    }[sort]
+    cols = [c.desc() if desc else c.asc() for c in primary]
+    if sort != "artista":
+        cols += [models.Artist.nome, models.Album.titulo, models.Track.numero_faixa, models.Track.titulo]
+    return cols + [models.Track.id]
+
+
 @router.get("", response_model=List[TrackRead])
 def list_tracks(
+    response: Response,
     db: Session = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
@@ -22,7 +43,13 @@ def list_tracks(
     album_id: Optional[int] = Query(None),
     include_deleted: bool = Query(False),
     q: Optional[str] = Query(None, description="Busca em título, artista e álbum (sem acentos/maiúsculas)"),
+    genero: Optional[str] = Query(None, description="Gênero exato (sem diferenciar maiúsculas)"),
+    ano: Optional[int] = Query(None),
+    formato: Optional[str] = Query(None, description="mp3, flac, ..."),
+    sort: str = Query("artista", pattern="^(artista|titulo|album|ano|duracao|adicionada)$"),
+    order: str = Query("asc", pattern="^(asc|desc)$"),
 ):
+    """Lista faixas. O total (com filtros, sem paginação) vem no header `X-Total-Count`."""
     query = (
         db.query(models.Track)
         .outerjoin(models.Artist, models.Track.artista_id == models.Artist.id)
@@ -36,17 +63,18 @@ def list_tracks(
         query = query.filter(models.Track.artista_id == artista_id)
     if album_id is not None:
         query = query.filter(models.Track.album_id == album_id)
-    ordered = query.order_by(
-        models.Artist.nome,
-        models.Album.titulo,
-        models.Track.numero_faixa,
-        models.Track.titulo,
-        models.Track.id,
-    )
+    if genero:
+        query = query.filter(func.lower(models.Track.genero) == genero.strip().lower())
+    if ano is not None:
+        query = query.filter(models.Track.ano == ano)
+    if formato:
+        query = query.filter(func.lower(models.Track.formato) == formato.strip().lower().lstrip("."))
+    ordered = query.order_by(*_order_by(sort, order))
     loaders = (joinedload(models.Track.artista), joinedload(models.Track.album).joinedload(models.Album.artista))
 
     termo = normalize(q) if q else ""
     if not termo:
+        response.headers["X-Total-Count"] = str(query.count())
         return ordered.options(*loaders).offset(skip).limit(limit).all()
 
     # Busca sem acentos: SQLite e PostgreSQL não normalizam acentos de forma portável,
@@ -55,9 +83,11 @@ def list_tracks(
     rows = ordered.with_entities(
         models.Track.id, models.Track.titulo, models.Artist.nome, models.Album.titulo
     ).all()
-    ids = [
+    matched = [
         r[0] for r in rows if termo in normalize(" ".join(x for x in r[1:] if x))
-    ][skip : skip + limit]
+    ]
+    response.headers["X-Total-Count"] = str(len(matched))
+    ids = matched[skip : skip + limit]
     if not ids:
         return []
     found = {
@@ -75,23 +105,14 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
     return db_track
 
 
-@router.post("", response_model=TrackRead, status_code=201)
-def create_track(track_in: TrackCreate, db: Session = Depends(get_db)):
-    return crud.create_track(db, track_in)
-
-
-@router.patch("/{track_id}", response_model=TrackRead)
-def update_track(
-    track_id: int, track_in: TrackUpdate, db: Session = Depends(get_db)
-):
-    db_track = crud.update_track(db, track_id, track_in)
-    if not db_track or db_track.is_deleted:
-        raise HTTPException(status_code=404, detail="Track not found")
-    return db_track
-
-
 @router.patch("/{track_id}/metadata", response_model=TrackRead)
-def update_metadata(track_id: int, body: MetadataUpdate, db: Session = Depends(get_db)):
+def update_metadata(
+    request: Request,
+    track_id: int,
+    body: MetadataUpdate,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Edita os metadados gravando as tags no arquivo de áudio e atualizando o banco.
 
     Só os campos enviados mudam; `null` ou string vazia apaga a tag.
@@ -103,7 +124,10 @@ def update_metadata(track_id: int, body: MetadataUpdate, db: Session = Depends(g
     if not track:
         raise HTTPException(status_code=404, detail="Track not found")
     try:
-        return update_track_metadata(db, track, changes)
+        updated = update_track_metadata(db, track, changes)
+        audit.record(db, "metadata_updated", username=user.username if user else None,
+                     target=f"#{track_id} {updated.titulo}", detail={"campos": sorted(changes)}, ip=client_ip(request))
+        return updated
     except FileNotFoundError as e:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(e))
@@ -116,7 +140,12 @@ def update_metadata(track_id: int, body: MetadataUpdate, db: Session = Depends(g
 
 
 @router.delete("/{track_id}", response_model=TrashItemRead)
-def delete_track(track_id: int, db: Session = Depends(get_db)):
+def delete_track(
+    request: Request,
+    track_id: int,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Move a faixa para a lixeira intermediária (nunca apaga direto).
 
     Restaure com `POST /api/trash/{id}/restore` ou apague de vez com `DELETE /api/trash/{id}`.
@@ -145,6 +174,7 @@ def delete_track(track_id: int, db: Session = Depends(get_db)):
         undo_move(src, dest)
         raise HTTPException(status_code=500, detail=f"Falha ao atualizar o banco: {e}")
 
+    audit.record(db, "track_trashed", username=user.username if user else None, target=f"#{track.id} {track.titulo}", ip=client_ip(request))
     item = (
         db.query(models.TrashedItem)
         .filter_by(track_id=track.id, acao="trashed")

@@ -20,7 +20,8 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Arquitetura de banco abstrato: SQLite por padrão, alternável para PostgreSQL via `DATABASE_URL` (SQLAlchemy 2.0 + Alembic).
 - [x] Configuração centralizada de ambiente via `.env` (`pydantic-settings`).
 - [x] Autenticação de usuários via JWT (registro, login e `/api/auth/me`) com senhas hasheadas em `bcrypt`.
-- [ ] Endpoints completos de catálogo (`tracks`, `artists`, `albums`).
+- [x] Endpoints completos de catálogo (`tracks`, `artists`, `albums`, `stats`) com filtros, ordenação e total em `X-Total-Count`.
+- [x] Auditoria de logins e ações administrativas (`GET /api/audit`) e proteção opcional das rotas que alteram dados.
 
 ### Indexação e Streaming
 - [x] Scan recursivo básico com extração de metadados via `mutagen` (`.mp3`, `.flac`, `.m4a`, `.ogg`, `.wav`) e fallback inteligente.
@@ -41,7 +42,12 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 
 ### Segurança e Interface
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
-- [x] Frontend inicial em Next.js (React + TypeScript): lista de faixas, busca, botão de scan e player nativo `<audio>` (play/pause/seek/volume/anterior/próxima). Interface completa fica para a Fase 6.
+- [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
+  - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos, filtros (gênero, ano, formato), ordenação e "Carregar mais".
+  - **Ações em massa** com barra de progresso: mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
+  - Player com **fila de reprodução**, aleatório, repetir (fila/uma), mudo e volume persistente.
+  - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
+  - Aba **Atividade** (log de auditoria), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
 
 ---
 
@@ -144,7 +150,7 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
-| `DATABASE_URL` | `sqlite:///./data/catalog.db` | String de conexão SQLAlchemy. Troque para PostgreSQL quando desejar. |
+| `DATABASE_URL` | `sqlite:///./data/catalog.db` | String de conexão SQLAlchemy. Para PostgreSQL use, por exemplo, `postgresql+psycopg2://usuario:senha@host:5432/banco` e rode `alembic upgrade head` (o driver já vem nas dependências). |
 | `MUSIC_DIR` | `./musicas` | Diretório raiz da sua biblioteca de músicas. |
 | `TRASH_DIR` | `./trash` | Diretório da lixeira intermediária. |
 | `COVERS_DIR` | `./data/covers` | Diretório de cache para capas extraídas. |
@@ -153,10 +159,14 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 | `ORGANIZE_TEMPLATE` | `{Artista}/{Álbum}/{Número} - {Título}.{ext}` | Regra padrão da organização. Campos: `{Artista}` (do álbum), `{ArtistaFaixa}`, `{Álbum}`, `{Número}`, `{Título}`, `{Ano}`, `{Gênero}`, `{ext}`. |
 | `ENABLE_FINGERPRINT` | `true` | Liga a camada 4 (fingerprint acústico; CPU intensiva). Exige `libchromaprint` e `ffmpeg` no sistema; se faltarem, a camada é pulada. |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origens permitidas no CORS, separadas por vírgula. |
+| `AUTH_REQUIRED_FOR_CHANGES` | `false` | Se `true`, rotas que alteram dados (scan, editar, lixeira, duplicatas, organizar) e o log de atividade exigem login. Leitura e streaming continuam abertos. |
+| `ALLOW_REGISTRATION` | _(vazio = automático)_ | `true`/`false` força o cadastro aberto/fechado. Automático: aberto, exceto com `AUTH_REQUIRED_FOR_CHANGES=true` e já existindo um usuário (assim ninguém de fora cria conta). |
+| `SECRET_KEY` | _(valor de desenvolvimento)_ | Segredo do JWT. **Obrigatório trocar** com `AUTH_REQUIRED_FOR_CHANGES=true` (a API recusa subir com o padrão). Gere com `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Falhas de login permitidas por IP+usuário na janela; depois, `429` com `Retry-After`. `0` desliga. |
 
 ---
 
-## Endpoints Principais (Planejados)
+## Endpoints Principais
 
 | Método | Caminho | Descrição |
 |--------|---------|-----------|
@@ -164,7 +174,12 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 | `GET` | `/api/auth/me` | Retorna dados do usuário autenticado |
 | `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |
 | `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |
-| `GET` | `/api/tracks` | Lista faixas indexadas com paginação e filtros (`q` busca em título, artista e álbum) |
+| `GET` | `/api/tracks` | Lista faixas: `q` (título, artista, álbum), `artista_id`, `album_id`, `genero`, `ano`, `formato`, `sort` (`artista`, `titulo`, `album`, `ano`, `duracao`, `adicionada`), `order`, `skip`, `limit`. Total no header `X-Total-Count` |
+| `GET` | `/api/artists` | Artistas com total de álbuns e faixas (`q`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
+| `GET` | `/api/albums` | Álbuns com faixas, duração e capa (`q`, `artista_id`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
+| `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
+| `GET` | `/api/audit` | Log de auditoria (`action`, `q`, `skip`, `limit`): logins, cadastros, scans, edições, lixeira, duplicatas e organização |
+| `GET` | `/api/health` | Estado da API e se o login é exigido / cadastro aberto |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |
 | `GET` | `/api/albums/{id}/cover` | Retorna a capa do álbum em cache |
 | `GET` | `/api/duplicates` | Lista grupos de duplicatas pendentes (recomendada + duplicatas) |
@@ -187,7 +202,8 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 - **Fase 3:** Detecção e resolução de duplicatas (hash e fingerprint acústico).
 - **Fase 4:** Edição de metadados, extração de capas e sugestões.
 - **Fase 5:** Lixeira intermediária segura e organização automática de arquivos.
-- **Fase 6:** Interface web completa, busca avançada e polimento.
+- **Fase 6:** Interface web completa, fila e atalhos, auditoria e polimento. ✅
+- **Próximos passos:** veja a seção 9 do `PLANEJAMENTO.md` (segurança, CI, escala e novas funcionalidades).
 
 ---
 

@@ -20,6 +20,8 @@ export default function Trash({ dataVersion, onChanged, onNotice }: Props) {
   const [items, setItems] = useState<TrashItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [progress, setProgress] = useState<{ label: string; done: number; total: number } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -70,6 +72,52 @@ export default function Trash({ dataVersion, onChanged, onNotice }: Props) {
     }
   }
 
+  const toggle = (id: number) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (!n.delete(id)) n.add(id);
+      return n;
+    });
+
+  // Só itens que ainda existem na lista (a lista pode ter recarregado)
+  const chosen = (items ?? []).filter((i) => selected.has(i.id));
+  const restorable = chosen.filter((i) => i.arquivo_na_lixeira);
+
+  async function bulk(kind: "restore" | "purge") {
+    const list = kind === "restore" ? restorable : chosen;
+    if (!list.length) return;
+    if (
+      kind === "purge" &&
+      !window.confirm(
+        `Excluir DEFINITIVAMENTE ${list.length} arquivo(s)?\n\nEles serão apagados do disco e não poderão ser recuperados.`,
+      )
+    )
+      return;
+    const label = kind === "restore" ? "Restaurando" : "Excluindo";
+    let ok = 0;
+    const failed: string[] = [];
+    setProgress({ label, done: 0, total: list.length });
+    for (const item of list) {
+      try {
+        if (kind === "restore") await restoreTrashItem(item.id);
+        else await purgeTrashItem(item.id);
+        ok += 1;
+      } catch (e) {
+        failed.push(`${item.titulo}: ${e instanceof Error ? e.message : "erro"}`);
+      }
+      setProgress({ label, done: ok + failed.length, total: list.length });
+    }
+    setProgress(null);
+    setSelected(new Set());
+    const verb = kind === "restore" ? "restaurada(s)" : "excluída(s) definitivamente";
+    if (failed.length)
+      onNotice("error", `${ok} ${verb}; ${failed.length} falharam. ${failed.slice(0, 2).join(" | ")}${failed.length > 2 ? " …" : ""}`);
+    else onNotice("ok", `${ok} faixa(s) ${verb}.`);
+    onChanged();
+  }
+
+  const busy = busyId !== null || progress !== null;
+
   const btn =
     "rounded-full border border-white/15 px-3 py-1 text-xs transition hover:bg-white/10 disabled:opacity-40";
 
@@ -82,6 +130,29 @@ export default function Trash({ dataVersion, onChanged, onNotice }: Props) {
             : "A lixeira está vazia."
           : "Carregando…"}
       </p>
+      {items && items.length > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" role="toolbar" aria-label="Ações em massa">
+          <label className="flex items-center gap-2 text-xs text-zinc-400">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-emerald-400"
+              checked={chosen.length === items.length}
+              onChange={(e) => setSelected(e.target.checked ? new Set(items.map((i) => i.id)) : new Set())}
+            />
+            Selecionar todas
+          </label>
+          <span className="text-xs text-zinc-500" aria-live="polite">
+            {progress ? `${progress.label} ${progress.done}/${progress.total}…` : `${chosen.length} selecionada(s)`}
+          </span>
+          {progress && <progress value={progress.done} max={progress.total} className="h-1.5 w-32 accent-emerald-400" aria-label="Progresso" />}
+          <button className={`${btn} ml-auto`} disabled={busy || restorable.length === 0} onClick={() => bulk("restore")}>
+            Restaurar selecionadas
+          </button>
+          <button className={`${btn} text-red-300`} disabled={busy || chosen.length === 0} onClick={() => bulk("purge")}>
+            Excluir selecionadas
+          </button>
+        </div>
+      )}
       {error && (
         <p className="mb-3 rounded-md border border-red-400/30 bg-red-400/10 p-3 text-sm text-red-300" role="alert">
           {error}
@@ -91,6 +162,13 @@ export default function Trash({ dataVersion, onChanged, onNotice }: Props) {
         {items?.map((i) => (
           <li key={i.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-emerald-400"
+                checked={selected.has(i.id)}
+                onChange={() => toggle(i.id)}
+                aria-label={`Selecionar ${i.titulo}`}
+              />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap items-center gap-x-2 text-sm">
                   <span className="truncate font-medium">{i.titulo}</span>
@@ -115,14 +193,14 @@ export default function Trash({ dataVersion, onChanged, onNotice }: Props) {
               <div className="flex gap-2">
                 <button
                   className={btn}
-                  disabled={busyId === i.id || !i.arquivo_na_lixeira}
+                  disabled={busy || !i.arquivo_na_lixeira}
                   onClick={() => restore(i)}
                 >
                   Restaurar
                 </button>
                 <button
                   className={`${btn} text-red-300`}
-                  disabled={busyId === i.id}
+                  disabled={busy}
                   onClick={() => purge(i)}
                 >
                   Excluir definitivamente

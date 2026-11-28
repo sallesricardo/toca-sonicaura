@@ -47,19 +47,6 @@ class TrackBase(BaseModel):
     duracao_segundos: Optional[float] = None
 
 
-class TrackCreate(TrackBase):
-    pass
-
-
-class TrackUpdate(BaseModel):
-    titulo: Optional[str] = None
-    artista_id: Optional[int] = None
-    album_id: Optional[int] = None
-    numero_faixa: Optional[int] = None
-    genero: Optional[str] = None
-    ano: Optional[int] = None
-
-
 class TrackRead(TrackBase):
     model_config = ConfigDict(from_attributes=True)
 
@@ -111,6 +98,25 @@ class ScanStatus(BaseModel):
 class HealthRead(BaseModel):
     status: str
     service: str
+    auth_required: bool = False
+    registration_open: bool = True
+
+
+class AuditRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: Optional[datetime] = None
+    username: Optional[str] = None
+    action: str
+    target: Optional[str] = None
+    detail: Optional[dict] = None
+    ip: Optional[str] = None
+
+
+class AuditPage(BaseModel):
+    total: int
+    items: List[AuditRead]
 
 
 class DuplicateGroup(BaseModel):
@@ -212,3 +218,38 @@ class OrganizeResult(BaseModel):
     moves: List[OrganizeMove]  # só as que mudam ou conflitam
     executed: bool = False
     moved: int = 0
+
+
+class ArtistListItem(BaseModel):
+    id: int
+    nome: str
+    total_albuns: int
+    total_faixas: int
+
+
+class AlbumListItem(BaseModel):
+    id: int
+    titulo: str
+    artista_nome: Optional[str] = None
+    ano: Optional[int] = None
+    total_faixas: int
+    duracao_total: float
+    has_cover: bool
+
+
+class CountItem(BaseModel):
+    valor: str
+    total: int
+
+
+class StatsRead(BaseModel):
+    total_faixas: int
+    total_artistas: int
+    total_albuns: int
+    duracao_total: float
+    tamanho_total: int
+    formatos: List[CountItem]
+    generos: List[CountItem]
+    anos: List[CountItem]
+    grupos_duplicatas: int
+    itens_lixeira: int

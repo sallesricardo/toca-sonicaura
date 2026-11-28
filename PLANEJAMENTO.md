@@ -181,7 +181,7 @@ Ao detectar duas faixas equivalentes:
 - [x] Endpoint de streaming com suporte a cabeçalho `Range` (`GET /api/stream/{id}`).
 - [x] Configuração de CORS no FastAPI para comunicação com o frontend.
 - [x] Estrutura base da SPA Next.js e player web inicial (listagem de faixas, busca simples, play/pause/seek).
-- [ ] Dockerfile e Docker Compose funcionais (serviços backend e frontend).
+- [x] Dockerfile e Docker Compose funcionais (serviços backend e frontend).
 
 ### Fase 2 — Scan Incremental & Background Tasks
 *Objetivo: Escalar para grandes bibliotecas sem timeouts.*
@@ -213,22 +213,22 @@ Ao detectar duas faixas equivalentes:
 
 ### Fase 6 — Interface Completa, Auditoria e Polimento
 *Objetivo: Experiência de usuário fluida e completa.*
-- [ ] Interface moderna e responsiva (navegação por Artistas, Álbuns, Faixas, Lixeira e Duplicatas).
-- [ ] Player com fila de reprodução, controle de volume persistente e atalhos de teclado.
-- [ ] Registro de auditoria de logins e ações administrativas dos usuários.
-- [ ] Tratamento de erros elegante e feedback visual de ações em massa.
+- [x] Interface moderna e responsiva (navegação por Artistas, Álbuns, Faixas, Lixeira e Duplicatas).
+- [x] Player com fila de reprodução, controle de volume persistente e atalhos de teclado.
+- [x] Registro de auditoria de logins e ações administrativas dos usuários.
+- [x] Tratamento de erros elegante e feedback visual de ações em massa.
 
 ---
 
 ## 8. Critérios de Aceitação (MVP)
 
-- [ ] Executar com `docker compose up` utilizando SQLite por padrão.
+- [x] Executar com `docker compose up` utilizando SQLite por padrão.
 - [x] Apontar uma pasta de músicas, realizar o scan e visualizar as faixas indexadas.
 - [x] Ouvir qualquer música no navegador com suporte a seek em qualquer ponto da faixa.
 - [x] Identificar duplicatas por hash parcial/completo e exibir sugestão de melhor qualidade.
 - [x] Editar os metadados de uma faixa e verificar que o arquivo físico no disco foi atualizado.
 - [x] Enviar um arquivo para a lixeira e restaurá-lo com sucesso para o caminho original.
-- [ ] Alternar `DATABASE_URL` para PostgreSQL e rodar as migrações Alembic com zero alterações de código.
+- [x] Alternar `DATABASE_URL` para PostgreSQL e rodar as migrações Alembic com zero alterações de código. (Verificado com PostgreSQL 16: migrações do zero, `alembic check` limpo e os 88 testes passando.)
 
 ---
 
@@ -242,3 +242,33 @@ Ao detectar duas faixas equivalentes:
 | **Caracteres inválidos no nome de arquivos** | Médio | Sanitizar rigorosamente os metadados antes de gerar nomes de arquivos e pastas. |
 | **Sobrescrita na organização de arquivos** | Crítico | Verificação prévia de colisão de nomes e exigência de confirmação após `dry_run`. |
 | **Perda de conexão durante scan longo** | Baixo | Estado do scan armazenado na aplicação, permitindo re-conexão do frontend a qualquer momento. |
+
+---
+
+## 9. Próximos Passos e Melhorias Sugeridas
+
+*Resultado da avaliação pós-Fase 6. Itens marcados já foram aplicados.*
+
+### Segurança
+- [x] Remover `POST /api/tracks` e o `PATCH /api/tracks/{id}` legados (aceitavam `caminho_arquivo` arbitrário e ficavam abertos mesmo com login obrigatório).
+- [x] Streaming só entrega arquivos de áudio (defesa em profundidade contra leitura de arquivos arbitrários).
+- [x] Recusar a subida com `AUTH_REQUIRED_FOR_CHANGES=true` e `SECRET_KEY` padrão; aviso no log quando o padrão está em uso.
+- [x] Limite de tentativas de login por IP+usuário (`LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS`), com `429` e registro `login_blocked` na auditoria.
+- [ ] Restringir o `music_dir` aceito em `POST /api/scan` à pasta configurada em `MUSIC_DIR` (hoje aceita qualquer diretório; é protegido pelo login quando a proteção está ligada).
+- [ ] Ler o IP real atrás de proxy reverso (`X-Forwarded-For` confiável por configuração) para auditoria e limite de login.
+
+### Qualidade e automação
+- [ ] Testes automatizados do frontend (o roteiro E2E com Playwright da Fase 6 virar parte do repositório).
+- [ ] CI (GitHub Actions): testes do backend em SQLite e PostgreSQL, `alembic check`, lint/tsc/build do frontend e build das imagens Docker.
+- [ ] Passar um leitor de tela e checar contraste (acessibilidade).
+
+### Desempenho e escala
+- [ ] Coluna normalizada e indexada para busca (hoje a busca sem acentos filtra em Python) e para as listas de artistas/álbuns.
+- [ ] Estado do scan fora da memória do processo (sobrevive a reinício do container; permite mais de um worker).
+- [ ] Retenção/limpeza do log de auditoria e exportação (CSV).
+
+### Funcionalidades
+- [ ] Fila de reprodução persistente (sobrevive a recarregar a página).
+- [ ] Edição de metadados em massa (artista, álbum, gênero de várias faixas).
+- [ ] Trocar/enviar capa de álbum pela interface.
+- [ ] Playlists.

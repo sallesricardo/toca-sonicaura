@@ -1,8 +1,11 @@
 import os
 from typing import Optional
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app import models
+from app.api.deps import client_ip, require_user_if_protected
 from app.config import get_settings
+from app.services import audit
 from app.schemas import ScanRequest, ScanStatus
 from app.services.scan_manager import scan_state, start_scan
 
@@ -10,7 +13,11 @@ router = APIRouter(prefix="/scan", tags=["scan"])
 
 
 @router.post("", response_model=ScanStatus, status_code=202)
-def trigger_scan(payload: Optional[ScanRequest] = None):
+def trigger_scan(
+    request: Request,
+    payload: Optional[ScanRequest] = None,
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
     """Inicia o scan em segundo plano e responde na hora com o id da tarefa.
 
     Acompanhe o progresso em `GET /api/scan/status`.
@@ -27,8 +34,10 @@ def trigger_scan(payload: Optional[ScanRequest] = None):
             detail=f"Diretório de músicas não encontrado: {target_dir}",
         )
 
-    if not start_scan(target_dir):
+    actor = user.username if user else None
+    if not start_scan(target_dir, actor=actor):
         raise HTTPException(status_code=409, detail="Já existe um scan em andamento.")
+    audit.record(None, "scan_started", username=actor, target=target_dir, ip=client_ip(request))
     return scan_state.snapshot()
 
 
