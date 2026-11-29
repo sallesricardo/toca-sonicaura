@@ -85,3 +85,55 @@ def test_rate_limit_can_be_disabled(monkeypatch):
     monkeypatch.setattr(get_settings(), "LOGIN_MAX_ATTEMPTS", 0)
     for _ in range(10):
         assert client.post("/api/auth/login", json={"username": "x_off", "password": "e"}).status_code == 401
+
+
+def test_scan_is_limited_to_music_dir(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "ALLOW_SCAN_OUTSIDE_MUSIC_DIR", False)
+    with tempfile.TemporaryDirectory() as outside:
+        r = client.post("/api/scan", json={"music_dir": outside})
+        assert r.status_code == 403
+    # caminho que "escapa" com .. também é recusado
+    r = client.post("/api/scan", json={"music_dir": os.path.join(s.MUSIC_DIR, "..")})
+    assert r.status_code == 403
+    # a própria pasta e subpastas passam
+    sub = os.path.join(s.MUSIC_DIR, "sub")
+    os.makedirs(sub, exist_ok=True)
+    from tests.test_trash import scan
+    assert scan(sub)["state"] == "completed"
+    assert scan(s.MUSIC_DIR)["state"] == "completed"
+
+
+def test_scan_blocks_symlink_escape(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "ALLOW_SCAN_OUTSIDE_MUSIC_DIR", False)
+    with tempfile.TemporaryDirectory() as outside:
+        link = os.path.join(s.MUSIC_DIR, "atalho")
+        os.symlink(outside, link)
+        try:
+            assert client.post("/api/scan", json={"music_dir": link}).status_code == 403
+        finally:
+            os.unlink(link)
+
+
+def _req(peer, xff=None):
+    from starlette.requests import Request
+
+    headers = [(b"x-forwarded-for", xff.encode())] if xff else []
+    return Request({"type": "http", "headers": headers, "client": (peer, 1234)})
+
+
+def test_client_ip_uses_forwarded_header_only_from_trusted_proxy(monkeypatch):
+    from app.api.deps import client_ip
+
+    s = get_settings()
+    monkeypatch.setattr(s, "TRUSTED_PROXIES", "")
+    assert client_ip(_req("10.0.0.5", "1.2.3.4")) == "10.0.0.5"  # sem proxies confiáveis: ignora o header
+
+    monkeypatch.setattr(s, "TRUSTED_PROXIES", "10.0.0.0/8, 172.18.0.2")
+    assert client_ip(_req("10.0.0.5", "203.0.113.9")) == "203.0.113.9"
+    assert client_ip(_req("172.18.0.2", "203.0.113.9, 10.1.1.1")) == "203.0.113.9"  # cadeia de proxies
+    # cliente forjando o próprio IP: vale o último hop não confiável, não o primeiro da lista
+    assert client_ip(_req("10.0.0.5", "6.6.6.6, 203.0.113.9")) == "203.0.113.9"
+    assert client_ip(_req("192.168.1.9", "6.6.6.6")) == "192.168.1.9"  # par não é proxy: ignora
+    assert client_ip(_req("10.0.0.5")) == "10.0.0.5"  # sem header

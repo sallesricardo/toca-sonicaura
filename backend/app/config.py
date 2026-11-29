@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     # Threads usadas para calcular fingerprints (cada uma roda um fpcalc/ffmpeg)
     FINGERPRINT_WORKERS: int = 4
     DEBUG: bool = False
+    # Permite o scan de pastas fora de MUSIC_DIR (via `music_dir` na API). Desligado por segurança.
+    ALLOW_SCAN_OUTSIDE_MUSIC_DIR: bool = False
+    # Proxies reversos confiáveis (IPs ou CIDRs, separados por vírgula). Só deles aceitamos
+    # o X-Forwarded-For para descobrir o IP real do cliente (auditoria e limite de login).
+    TRUSTED_PROXIES: str = ""
     # Origens permitidas no CORS, separadas por vírgula
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 

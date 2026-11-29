@@ -9,6 +9,7 @@ os.environ["MUSIC_DIR"] = os.path.join(_tmp, "musicas")
 os.environ["TRASH_DIR"] = os.path.join(_tmp, "trash")
 os.environ["COVERS_DIR"] = os.path.join(_tmp, "covers")
 os.environ["ENABLE_FINGERPRINT"] = "false"  # ligado só no teste específico
+os.environ["ALLOW_SCAN_OUTSIDE_MUSIC_DIR"] = "true"  # os testes escaneiam pastas temporárias; test_security cobre o bloqueio
 os.makedirs(os.environ["MUSIC_DIR"], exist_ok=True)
 
 from app.database import Base, engine  # noqa: E402

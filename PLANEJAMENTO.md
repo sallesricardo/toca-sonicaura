@@ -254,8 +254,8 @@ Ao detectar duas faixas equivalentes:
 - [x] Streaming só entrega arquivos de áudio (defesa em profundidade contra leitura de arquivos arbitrários).
 - [x] Recusar a subida com `AUTH_REQUIRED_FOR_CHANGES=true` e `SECRET_KEY` padrão; aviso no log quando o padrão está em uso.
 - [x] Limite de tentativas de login por IP+usuário (`LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS`), com `429` e registro `login_blocked` na auditoria.
-- [ ] Restringir o `music_dir` aceito em `POST /api/scan` à pasta configurada em `MUSIC_DIR` (hoje aceita qualquer diretório; é protegido pelo login quando a proteção está ligada).
-- [ ] Ler o IP real atrás de proxy reverso (`X-Forwarded-For` confiável por configuração) para auditoria e limite de login.
+- [x] Restringir o `music_dir` aceito em `POST /api/scan` a `MUSIC_DIR` e subpastas (resolve `..` e links simbólicos; `ALLOW_SCAN_OUTSIDE_MUSIC_DIR=true` libera).
+- [x] Ler o IP real atrás de proxy reverso: `TRUSTED_PROXIES` (o `X-Forwarded-For` só é aceito de proxies listados, sem permitir forjar o IP).
 
 ### Qualidade e automação
 - [ ] Testes automatizados do frontend (o roteiro E2E com Playwright da Fase 6 virar parte do repositório).

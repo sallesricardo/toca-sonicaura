@@ -12,6 +12,12 @@ from app.services.scan_manager import scan_state, start_scan
 router = APIRouter(prefix="/scan", tags=["scan"])
 
 
+def _inside(path: str, root: str) -> bool:
+    """`path` é `root` ou está dentro dele (resolvendo links simbólicos e `..`)."""
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return os.path.commonpath([path, root]) == root
+
+
 @router.post("", response_model=ScanStatus, status_code=202)
 def trigger_scan(
     request: Request,
@@ -27,6 +33,12 @@ def trigger_scan(
         payload.music_dir if (payload and payload.music_dir) else settings.MUSIC_DIR
     )
     target_dir = os.path.abspath(target_dir)
+
+    if not settings.ALLOW_SCAN_OUTSIDE_MUSIC_DIR and not _inside(target_dir, settings.MUSIC_DIR):
+        raise HTTPException(
+            status_code=403,
+            detail="Só é permitido escanear MUSIC_DIR (ou uma subpasta dela).",
+        )
 
     if not os.path.isdir(target_dir):
         raise HTTPException(

@@ -1,3 +1,4 @@
+import ipaddress
 from typing import Generator, Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -82,8 +83,33 @@ def require_user_if_protected(
     return user
 
 
+def _trusted(host: Optional[str], entries: list) -> bool:
+    if not host:
+        return False
+    for e in entries:
+        if host == e:
+            return True
+        try:
+            if ipaddress.ip_address(host) in ipaddress.ip_network(e, strict=False):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 def client_ip(request: Request) -> Optional[str]:
-    return request.client.host if request.client else None
+    """IP do cliente. Atrás de um proxy confiável (TRUSTED_PROXIES), usa o X-Forwarded-For:
+    percorre a cadeia da direita para a esquerda e para no primeiro IP que não é proxy confiável,
+    para que um cliente não consiga forjar o próprio IP."""
+    peer = request.client.host if request.client else None
+    trusted = [t.strip() for t in get_settings().TRUSTED_PROXIES.split(",") if t.strip()]
+    if not trusted or not _trusted(peer, trusted):
+        return peer
+    chain = [x.strip() for x in request.headers.get("x-forwarded-for", "").split(",") if x.strip()]
+    for hop in reversed(chain):
+        if not _trusted(hop, trusted):
+            return hop[:64]
+    return peer
 
 
 def registration_open(db: Session) -> bool:
