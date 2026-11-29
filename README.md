@@ -45,7 +45,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos, filtros (gênero, ano, formato), ordenação e "Carregar mais".
   - **Ações em massa** com barra de progresso: mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
-  - Player com **fila de reprodução**, aleatório, repetir (fila/uma), mudo e volume persistente.
+  - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
   - Aba **Atividade** (log de auditoria), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
 
@@ -178,6 +178,7 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 | `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |
 | `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |
 | `GET` | `/api/tracks` | Lista faixas: `q` (título, artista, álbum), `artista_id`, `album_id`, `genero`, `ano`, `formato`, `sort` (`artista`, `titulo`, `album`, `ano`, `duracao`, `adicionada`), `order`, `skip`, `limit`. Total no header `X-Total-Count` |
+| `GET` | `/api/tracks?ids=1,2,3` | Busca faixas por id (até 200 por chamada; ids que não existem mais são ignorados). Usado para restaurar a fila |
 | `GET` | `/api/artists` | Artistas com total de álbuns e faixas (`q`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/albums` | Álbuns com faixas, duração e capa (`q`, `artista_id`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |

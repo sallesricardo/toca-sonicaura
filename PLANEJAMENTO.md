@@ -268,7 +268,7 @@ Ao detectar duas faixas equivalentes:
 - [ ] Retenção/limpeza do log de auditoria e exportação (CSV).
 
 ### Funcionalidades
-- [ ] Fila de reprodução persistente (sobrevive a recarregar a página).
+- [x] Fila de reprodução persistente (sobrevive a recarregar a página: fila, faixa atual, posição, aleatório e repetir; abre pausada; faixas que saíram da biblioteca são descartadas).
 - [ ] Edição de metadados em massa (artista, álbum, gênero de várias faixas).
 - [ ] Trocar/enviar capa de álbum pela interface.
 - [ ] Playlists.

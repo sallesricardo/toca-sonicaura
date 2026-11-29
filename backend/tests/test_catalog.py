@@ -84,3 +84,17 @@ def test_stats(lib):
     assert {g["valor"]: g["total"] for g in st["generos"]} == {"Rock": 2, "Pop": 2}
     assert [a["valor"] for a in st["anos"]] == ["2008", "1970", "1968"]
     assert st["grupos_duplicatas"] == 0
+
+
+def test_tracks_by_ids(lib):
+    all_ = client.get("/api/tracks").json()
+    pick = [all_[3]["id"], all_[0]["id"]]
+    r = client.get("/api/tracks", params={"ids": ",".join(map(str, pick)) + ",999999"})
+    assert {t["id"] for t in r.json()} == set(pick)  # id inexistente é simplesmente ignorado
+    assert r.headers["X-Total-Count"] == "2"
+    # faixa na lixeira não volta (a fila restaurada não deve mostrar o que sumiu)
+    client.delete(f"/api/tracks/{pick[0]}")
+    assert [t["id"] for t in client.get("/api/tracks", params={"ids": str(pick[0])}).json()] == []
+    assert client.get("/api/tracks", params={"ids": "1,x"}).status_code == 422
+    assert client.get("/api/tracks", params={"ids": ",".join(["1"] * 201)}).status_code == 422
+    assert client.get("/api/tracks", params={"ids": ""}).json() == []

@@ -87,6 +87,7 @@ export type TrackQuery = {
   q?: string;
   artistaId?: number;
   albumId?: number;
+  ids?: number[];
   genero?: string;
   ano?: number;
   formato?: string;
@@ -103,6 +104,7 @@ export async function fetchTracks(opts: TrackQuery, signal?: AbortSignal): Promi
   if (opts.q?.trim()) params.set("q", opts.q.trim());
   if (opts.artistaId != null) params.set("artista_id", String(opts.artistaId));
   if (opts.albumId != null) params.set("album_id", String(opts.albumId));
+  if (opts.ids) params.set("ids", opts.ids.join(","));
   if (opts.genero) params.set("genero", opts.genero);
   if (opts.ano != null) params.set("ano", String(opts.ano));
   if (opts.formato) params.set("formato", opts.formato);

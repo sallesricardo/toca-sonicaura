@@ -11,6 +11,8 @@ export type PlayerHandle = {
   seekBy: (seconds: number) => void;
   volumeBy: (delta: number) => void;
   toggleMute: () => void;
+  /** Segundos já tocados da faixa atual */
+  getPosition: () => number;
 };
 
 type Props = {
@@ -18,6 +20,10 @@ type Props = {
   track: Track | null;
   /** Muda para reiniciar a mesma faixa (ex.: "repetir uma", clicar de novo) */
   nonce: number;
+  /** false = carrega a faixa sem tocar (fila restaurada ao abrir a página) */
+  autoplay: boolean;
+  /** segundos em que a faixa começa */
+  startAt: number;
   hasPrev: boolean;
   hasNext: boolean;
   shuffle: boolean;
@@ -39,6 +45,8 @@ export default function Player({
   ref,
   track,
   nonce,
+  autoplay,
+  startAt,
   hasNext,
   shuffle,
   repeat,
@@ -77,6 +85,12 @@ export default function Player({
     } catch {}
   }, [volume]);
 
+  const pendingStart = useRef<number | null>(null); // posição de retomada ainda não aplicada
+  const startRef = useRef({ autoplay, startAt });
+  useEffect(() => {
+    startRef.current = { autoplay, startAt };
+  });
+
   // Troca de faixa: carrega e toca. Depende só do id: editar os metadados da faixa
   // que está tocando atualiza `track`, mas não pode reiniciar a música.
   const trackId = track?.id;
@@ -91,9 +105,22 @@ export default function Player({
       return;
     }
     audio.src = streamUrl(trackId);
-    audio.play().catch(() => {
-      /* autoplay bloqueado ou erro: o evento "error"/botão cuidam disso */
-    });
+    const { autoplay: auto, startAt: from } = startRef.current;
+    pendingStart.current = from > 0 ? from : null;
+    // retomada: posiciona assim que a duração for conhecida
+    const onMeta = () => {
+      audio.currentTime = from;
+      setCurrent(from);
+      pendingStart.current = null;
+    };
+    if (from > 0) audio.addEventListener("loadedmetadata", onMeta, { once: true });
+    if (auto) {
+      audio.play().catch(() => {
+        /* autoplay bloqueado ou erro: o evento "error"/botão cuidam disso */
+      });
+    }
+    // trocou de faixa antes de carregar: a retomada antiga não pode atingir a nova
+    return () => audio.removeEventListener("loadedmetadata", onMeta);
   }, [trackId, nonce]);
 
   useEffect(() => {
@@ -109,6 +136,8 @@ export default function Player({
     },
     volumeBy: (d) => setVolume((v) => Math.min(1, Math.max(0, Math.round((v + d) * 100) / 100))),
     toggleMute: () => setMuted((m) => !m),
+    // enquanto a retomada não foi aplicada, a posição "real" ainda é a guardada
+    getPosition: () => pendingStart.current ?? audioRef.current?.currentTime ?? 0,
   }));
 
   function togglePlay() {

@@ -5,6 +5,7 @@ import { useScan } from "@/lib/useScan";
 import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
+import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, setToken, type Track } from "@/lib/api";
 import Activity from "./Activity";
 import Duplicates from "./Duplicates";
@@ -36,6 +37,38 @@ export default function Shell() {
   const [user, setUser] = useState<string | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ kind, text }), []);
+
+  // Fila persistente: restaura ao abrir (sem tocar sozinho) e salva a cada mudança.
+  // `queueReady` evita gravar a fila vazia antes de terminar de restaurar a salva.
+  const [queueReady, setQueueReady] = useState(false);
+  const { restore: restoreQ } = pq;
+  useEffect(() => {
+    const controller = new AbortController();
+    const saved = loadQueue();
+    (saved ? restoreQueue(saved, controller.signal) : Promise.resolve(null))
+      .then((r) => r && restoreQ(r))
+      .catch(() => {}) // backend fora do ar: segue sem fila; a salva continua guardada
+      .finally(() => !controller.signal.aborted && setQueueReady(true));
+    return () => controller.abort();
+  }, [restoreQ]);
+
+  const { queue: q, index: qi, shuffle: qs, repeat: qr } = pq;
+  useEffect(() => {
+    if (queueReady) saveQueue({ queue: q, index: qi, shuffle: qs, repeat: qr }, playerRef.current?.getPosition() ?? 0);
+  }, [queueReady, q, qi, qs, qr]);
+
+  // A posição dentro da faixa muda o tempo todo: grava de poucos em poucos segundos e ao sair
+  useEffect(() => {
+    if (!queueReady) return;
+    const save = () =>
+      saveQueue({ queue: q, index: qi, shuffle: qs, repeat: qr }, playerRef.current?.getPosition() ?? 0);
+    const timer = setInterval(() => playing && save(), 3000);
+    window.addEventListener("pagehide", save);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("pagehide", save);
+    };
+  }, [queueReady, q, qi, qs, qr, playing]);
 
   // Avisos de sucesso somem sozinhos; erros ficam até serem dispensados
   useEffect(() => {
@@ -248,6 +281,8 @@ export default function Shell() {
         ref={playerRef}
         track={pq.current}
         nonce={pq.nonce}
+        autoplay={pq.autoplay}
+        startAt={pq.startAt}
         hasPrev={pq.hasPrev}
         hasNext={pq.hasNext}
         shuffle={pq.shuffle}

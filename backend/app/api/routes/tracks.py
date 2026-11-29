@@ -43,6 +43,7 @@ def list_tracks(
     album_id: Optional[int] = Query(None),
     include_deleted: bool = Query(False),
     q: Optional[str] = Query(None, description="Busca em título, artista e álbum (sem acentos/maiúsculas)"),
+    ids: Optional[str] = Query(None, description="Ids separados por vírgula (até 200); ex.: 3,7,12"),
     genero: Optional[str] = Query(None, description="Gênero exato (sem diferenciar maiúsculas)"),
     ano: Optional[int] = Query(None),
     formato: Optional[str] = Query(None, description="mp3, flac, ..."),
@@ -63,6 +64,14 @@ def list_tracks(
         query = query.filter(models.Track.artista_id == artista_id)
     if album_id is not None:
         query = query.filter(models.Track.album_id == album_id)
+    if ids is not None:
+        try:
+            wanted = [int(x) for x in ids.split(",") if x.strip()]
+        except ValueError:
+            raise HTTPException(status_code=422, detail="`ids` deve ser uma lista de números separados por vírgula.")
+        if len(wanted) > 200:
+            raise HTTPException(status_code=422, detail="No máximo 200 ids por requisição.")
+        query = query.filter(models.Track.id.in_(wanted))
     if genero:
         query = query.filter(func.lower(models.Track.genero) == genero.strip().lower())
     if ano is not None:

@@ -9,11 +9,18 @@ type State = {
   queue: Track[];
   index: number; // -1 = nada selecionado
   nonce: number; // muda para forçar o reinício da mesma faixa
+  /** false só logo após restaurar a fila salva: carrega a faixa sem tocar */
+  autoplay: boolean;
+  /** segundos em que a faixa deve começar (retomada) */
+  startAt: number;
   shuffle: boolean;
   repeat: RepeatMode;
 };
 
-const INITIAL: State = { queue: [], index: -1, nonce: 0, shuffle: false, repeat: "off" };
+const INITIAL: State = { queue: [], index: -1, nonce: 0, autoplay: true, startAt: 0, shuffle: false, repeat: "off" };
+
+/** Toda troca de faixa pedida pelo usuário/fim da faixa: toca do começo. */
+const go = (s: State, patch: Partial<State>): State => ({ ...s, ...patch, nonce: s.nonce + 1, autoplay: true, startAt: 0 });
 
 /** Fila de reprodução baseada em índice, com aleatório e repetição. */
 export function usePlayerQueue() {
@@ -25,8 +32,8 @@ export function usePlayerQueue() {
     setSt((s) => {
       const i = list.findIndex((t) => t.id === track.id);
       return i < 0
-        ? { ...s, queue: [track], index: 0, nonce: s.nonce + 1 }
-        : { ...s, queue: list, index: i, nonce: s.nonce + 1 };
+        ? go(s, { queue: [track], index: 0 })
+        : go(s, { queue: list, index: i });
     });
   }, []);
 
@@ -34,30 +41,30 @@ export function usePlayerQueue() {
   const next = useCallback((auto = false) => {
     setSt((s) => {
       if (s.index < 0) return s;
-      if (auto && s.repeat === "one") return { ...s, nonce: s.nonce + 1 };
+      if (auto && s.repeat === "one") return go(s, {});
       const n = s.queue.length;
       if (s.shuffle && n > 1) {
         let j = s.index;
         while (j === s.index) j = Math.floor(Math.random() * n);
-        return { ...s, index: j, nonce: s.nonce + 1 };
+        return go(s, { index: j });
       }
-      if (s.index + 1 < n) return { ...s, index: s.index + 1, nonce: s.nonce + 1 };
-      if (s.repeat === "all" && n > 0) return { ...s, index: 0, nonce: s.nonce + 1 };
+      if (s.index + 1 < n) return go(s, { index: s.index + 1 });
+      if (s.repeat === "all" && n > 0) return go(s, { index: 0 });
       return s; // fim da fila
     });
   }, []);
 
   const prev = useCallback(() => {
     setSt((s) => {
-      if (s.index > 0) return { ...s, index: s.index - 1, nonce: s.nonce + 1 };
+      if (s.index > 0) return go(s, { index: s.index - 1 });
       if (s.repeat === "all" && s.queue.length > 1)
-        return { ...s, index: s.queue.length - 1, nonce: s.nonce + 1 };
-      return { ...s, nonce: s.nonce + 1 }; // recomeça a atual
+        return go(s, { index: s.queue.length - 1 });
+      return go(s, {}); // recomeça a atual
     });
   }, []);
 
   const jump = useCallback((i: number) => {
-    setSt((s) => (i >= 0 && i < s.queue.length ? { ...s, index: i, nonce: s.nonce + 1 } : s));
+    setSt((s) => (i >= 0 && i < s.queue.length ? go(s, { index: i }) : s));
   }, []);
 
   /** Coloca ao final da fila (ignora o que já está na fila). Se não há fila, só enfileira. */
@@ -106,6 +113,23 @@ export function usePlayerQueue() {
     setSt((s) => ({ ...s, queue: s.queue.map((x) => (x.id === t.id ? t : x)) }));
   }, []);
 
+  /** Restaura a fila salva: carrega a faixa atual sem tocar e retoma da posição guardada. */
+  const restore = useCallback(
+    (r: { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode; position: number }) => {
+      setSt((s) => ({
+        ...s,
+        queue: r.queue,
+        index: r.index,
+        shuffle: r.shuffle,
+        repeat: r.repeat,
+        nonce: s.nonce + 1,
+        autoplay: false,
+        startAt: r.position,
+      }));
+    },
+    [],
+  );
+
   const toggleShuffle = useCallback(() => setSt((s) => ({ ...s, shuffle: !s.shuffle })), []);
   const cycleRepeat = useCallback(
     () =>
@@ -126,6 +150,8 @@ export function usePlayerQueue() {
       queue: st.queue,
       index: st.index,
       nonce: st.nonce,
+      autoplay: st.autoplay,
+      startAt: st.startAt,
       shuffle: st.shuffle,
       repeat: st.repeat,
       current,
@@ -140,9 +166,10 @@ export function usePlayerQueue() {
       removeIds,
       clear,
       update,
+      restore,
       toggleShuffle,
       cycleRepeat,
     }),
-    [st, current, hasPrev, hasNext, play, next, prev, jump, enqueue, playNext, removeIds, clear, update, toggleShuffle, cycleRepeat],
+    [st, current, hasPrev, hasNext, play, next, prev, jump, enqueue, playNext, removeIds, clear, update, restore, toggleShuffle, cycleRepeat],
   );
 }
