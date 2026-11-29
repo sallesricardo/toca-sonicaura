@@ -5,7 +5,7 @@ import logging
 
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists
 
 from app.services.scan_manager import scan_state
 import app.models  # noqa: F401  garante que os modelos estejam registrados
@@ -56,6 +56,7 @@ app.include_router(organize.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
 app.include_router(now_playing.router, prefix="/api")
+app.include_router(playlists.router, prefix="/api")
 
 
 def main():

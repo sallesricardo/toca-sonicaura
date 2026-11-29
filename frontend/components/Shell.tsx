@@ -8,6 +8,7 @@ import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Track } from "@/lib/api";
 import Activity from "./Activity";
+import AddToPlaylistDialog from "./AddToPlaylistDialog";
 import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
 import HelpDialog from "./HelpDialog";
@@ -15,12 +16,13 @@ import LibraryBrowser from "./LibraryBrowser";
 import LoginDialog from "./LoginDialog";
 import OtherDevices from "./OtherDevices";
 import Organize from "./Organize";
+import Playlists from "./Playlists";
 import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
 import ScanBar from "./ScanBar";
 import TrashView from "./Trash";
 
-type Tab = "library" | "duplicates" | "trash" | "organize" | "activity";
+type Tab = "library" | "playlists" | "duplicates" | "trash" | "organize" | "activity";
 type Notice = { kind: "ok" | "error"; text: string };
 
 export default function Shell() {
@@ -35,6 +37,9 @@ export default function Shell() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [editing, setEditing] = useState<Track | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
+  const [plVersion, setPlVersion] = useState(0);
+  const bumpPlaylists = useCallback(() => setPlVersion((v) => v + 1), []);
   const [user, setUser] = useState<string | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ kind, text }), []);
@@ -178,6 +183,7 @@ export default function Shell() {
           </h1>
           <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 sm:order-none sm:mx-0 sm:mr-auto sm:w-auto sm:px-0" aria-label="Seções">
             {tabBtn("library", "Biblioteca")}
+            {tabBtn("playlists", "Playlists")}
             {tabBtn("duplicates", "Duplicatas")}
             {tabBtn("trash", "Lixeira")}
             {tabBtn("organize", "Organizar")}
@@ -239,10 +245,23 @@ export default function Shell() {
             onTrash={trashTrack}
             onEnqueue={pq.enqueue}
             onPlayNext={pq.playNext}
+            onAddToPlaylist={setAddingTracks}
             onBulkTrashed={(ids) => pq.removeIds(ids, true)}
             onBulkEdited={refreshQueued}
             onChanged={bump}
             onNotice={notify}
+          />
+        </div>
+        <div hidden={tab !== "playlists"}>
+          <Playlists
+            version={dataVersion + plVersion}
+            active={tab === "playlists"}
+            currentId={pq.current?.id ?? null}
+            playing={playing}
+            onPlay={pq.play}
+            onEnqueue={pq.enqueue}
+            onNotice={notify}
+            onChanged={bumpPlaylists}
           />
         </div>
         <div hidden={tab !== "duplicates"}>
@@ -270,6 +289,17 @@ export default function Shell() {
       {editing && (
         <EditDialog key={editing.id} track={editing} onClose={() => setEditing(null)} onSaved={saved} />
       )}
+      {addingTracks && (
+        <AddToPlaylistDialog
+          tracks={addingTracks}
+          onClose={() => setAddingTracks(null)}
+          onDone={(text) => {
+            setAddingTracks(null);
+            bumpPlaylists();
+            notify("ok", text);
+          }}
+        />
+      )}
       {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
       {loginOpen && (
         <LoginDialog
@@ -291,6 +321,7 @@ export default function Shell() {
           index={pq.index}
           playing={playing}
           onJump={pq.jump}
+          onSave={() => setAddingTracks(pq.queue)}
           onRemove={(id) => pq.removeIds([id])}
           onClear={() => pq.clear()}
           onClose={() => setQueueOpen(false)}

@@ -273,4 +273,4 @@ Ao detectar duas faixas equivalentes:
 - [x] Fila de reprodução persistente (sobrevive a recarregar a página: fila, faixa atual, posição, aleatório e repetir; abre pausada; faixas que saíram da biblioteca são descartadas).
 - [x] Edição de metadados em massa (artista, artista do álbum, álbum, gênero e ano de várias faixas; seleção de todas as faixas do filtro, revisão antes de aplicar, progresso, falhas listadas por faixa).
 - [ ] Trocar/enviar capa de álbum pela interface.
-- [ ] Playlists.
+- [x] Playlists (`/api/playlists`): criar, renomear (nome único, sem diferenciar maiúsculas/acentos), apagar, adicionar faixas (a partir da biblioteca, de uma seleção ou salvando a fila), remover e reordenar (botões ▲▼). Faixas na lixeira somem da playlist e voltam se forem restauradas. Criar/renomear/apagar/adicionar entram na auditoria. Fora do escopo por enquanto: arrastar para reordenar, playlists inteligentes, importar/exportar M3U.

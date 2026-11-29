@@ -39,6 +39,7 @@ type Props = {
   onTrash: (track: Track) => void;
   onEnqueue: (tracks: Track[]) => void;
   onPlayNext: (tracks: Track[]) => void;
+  onAddToPlaylist: (tracks: Track[]) => void;
   onBulkTrashed: (ids: number[]) => void;
   /** Faixas cujos metadados foram alterados em lote (para atualizar a fila) */
   onBulkEdited: (ids: number[]) => void;
@@ -429,6 +430,9 @@ export default function LibraryBrowser(p: Props) {
           <button disabled={!chosen.length || !!progress} onClick={() => { p.onEnqueue(chosen); onNotice("ok", `${chosen.length} faixa(s) adicionadas à fila.`); }} className={`${control} disabled:opacity-40`}>
             Adicionar à fila
           </button>
+          <button disabled={!chosen.length || !!progress} onClick={() => p.onAddToPlaylist(chosen)} className={`${control} disabled:opacity-40`}>
+            Adicionar à playlist
+          </button>
           <button disabled={!chosen.length || !!progress} onClick={() => setBulkEditing(true)} className={`${control} disabled:opacity-40`}>
             Editar metadados
           </button>
@@ -491,6 +495,9 @@ export default function LibraryBrowser(p: Props) {
                   <>
                     <button onClick={() => p.onEnqueue([t])} aria-label={`Adicionar ${t.titulo} à fila`} title="Adicionar à fila" className={iconBtn}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-4v-2h-2v2h-2v2h2v2h2v-2h2v-2z" /></svg>
+                    </button>
+                    <button onClick={() => p.onAddToPlaylist([t])} aria-label={`Adicionar ${t.titulo} a uma playlist`} title="Adicionar à playlist" className={iconBtn}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h12v2H4zm0 4h12v2H4zm0 4h8v2H4zm13-1v3h-3v2h3v3h2v-3h3v-2h-3v-3z" /></svg>
                     </button>
                     <button onClick={() => p.onEdit(t)} aria-label={`Editar metadados de ${t.titulo}`} title="Editar metadados" className={iconBtn}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z" /></svg>

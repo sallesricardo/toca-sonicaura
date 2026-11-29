@@ -43,6 +43,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Segurança e Interface
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
+  - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila.
   - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
   - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos (coluna normalizada no banco), filtros (gênero, ano, formato), ordenação e "Carregar mais".
@@ -207,6 +208,12 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
 | `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
 | `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
+| `GET` | `/api/playlists` | Playlists com total de faixas, duração e capa |
+| `POST` | `/api/playlists` | Cria (`nome` único, `descricao`) |
+| `GET` / `PATCH` / `DELETE` | `/api/playlists/{id}` | Abre (faixas em ordem), renomeia ou apaga (as músicas ficam na biblioteca) |
+| `POST` | `/api/playlists/{id}/tracks` | Acrescenta `track_ids` ao final (ignora repetidas, a menos que `skip_existing=false`) |
+| `DELETE` | `/api/playlists/{id}/entries/{entry_id}` | Remove uma faixa da playlist |
+| `PUT` | `/api/playlists/{id}/order` | Nova ordem: `entry_ids` com todas as faixas visíveis |
 | `GET` | `/api/audit` | Log de auditoria (`action`, `q`, `skip`, `limit`): logins, cadastros, scans, edições, lixeira, duplicatas e organização |
 | `GET` | `/api/health` | Estado da API e se o login é exigido / cadastro aberto |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |

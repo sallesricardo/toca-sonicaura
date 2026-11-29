@@ -37,7 +37,7 @@ test("outro dispositivo vê o que está tocando, e o início da música vai para
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible();
   await page.getByRole("button", { name: "Atividade" }).click();
-  await expect(page.getByText("Começou a ouvir")).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.locator("li").getByText("Começou a ouvir")).toHaveCount(1, { timeout: 10_000 });
 
   await phoneCtx.close();
 });

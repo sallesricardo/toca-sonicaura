@@ -10,10 +10,11 @@ type Props = {
   onJump: (i: number) => void;
   onRemove: (id: number) => void;
   onClear: () => void;
+  onSave: () => void;
   onClose: () => void;
 };
 
-export default function QueuePanel({ queue, index, playing, onJump, onRemove, onClear, onClose }: Props) {
+export default function QueuePanel({ queue, index, playing, onJump, onRemove, onClear, onSave, onClose }: Props) {
   return (
     <section
       aria-label="Fila de reprodução"
@@ -28,6 +29,13 @@ export default function QueuePanel({ queue, index, playing, onJump, onRemove, on
             className="text-xs text-zinc-400 transition hover:text-white disabled:opacity-40"
           >
             Limpar o que vem depois
+          </button>
+          <button
+            onClick={onSave}
+            disabled={queue.length === 0}
+            className="text-xs text-zinc-400 transition hover:text-white disabled:opacity-40"
+          >
+            Salvar como playlist
           </button>
           <button onClick={onClose} aria-label="Fechar a fila" className="ml-auto text-xs text-zinc-400 hover:text-white">
             ✕

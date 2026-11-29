@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from sqlalchemy import (
     String,
@@ -206,3 +206,39 @@ class ScanRun(Base):
     fatal_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class Playlist(Base):
+    """Lista de faixas nomeada e ordenada, mantida pela pessoa (a fila de reprodução é temporária)."""
+
+    __tablename__ = "playlists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    nome: Mapped[str] = mapped_column(String(200), nullable=False)
+    nome_normalizado: Mapped[str] = mapped_column(String(200), unique=True, index=True, nullable=False)
+    descricao: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    entries: Mapped[List["PlaylistTrack"]] = relationship(
+        back_populates="playlist", cascade="all, delete-orphan", order_by="PlaylistTrack.posicao"
+    )
+
+
+class PlaylistTrack(Base):
+    """Uma faixa dentro de uma playlist (`posicao` é contígua: 0, 1, 2…)."""
+
+    __tablename__ = "playlist_tracks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    playlist_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("playlists.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id"), index=True, nullable=False)
+    posicao: Mapped[int] = mapped_column(Integer, nullable=False)
+    added_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    playlist: Mapped["Playlist"] = relationship(back_populates="entries")
+    track: Mapped["Track"] = relationship()

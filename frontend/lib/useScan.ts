@@ -46,7 +46,11 @@ export function useScan() {
     setError(null);
     setShowResult(true);
     try {
-      setScan(await startJob(kind));
+      const st = await startJob(kind);
+      setScan(st);
+      // Job rápido (biblioteca pequena ou sem mudanças) já pode ter terminado antes da resposta:
+      // então nunca estaremos "running" para o polling e as listas não recarregariam.
+      if (st.state !== "running") setDataVersion((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Falha ao iniciar.");
     }
