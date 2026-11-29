@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     ORGANIZE_TEMPLATE: str = "{Artista}/{Álbum}/{Número} - {Título}.{ext}"
     # Camada 4 de duplicatas (CPU intensiva); precisa de libchromaprint/fpcalc + ffmpeg
     ENABLE_FINGERPRINT: bool = True
+    # Threads usadas para calcular fingerprints (cada uma roda um fpcalc/ffmpeg)
+    FINGERPRINT_WORKERS: int = 4
     DEBUG: bool = False
     # Origens permitidas no CORS, separadas por vírgula
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"

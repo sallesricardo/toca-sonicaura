@@ -158,6 +158,7 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 | `DEBUG` | `false` | Ativa recarregamento automático e logs detalhados. |
 | `ORGANIZE_TEMPLATE` | `{Artista}/{Álbum}/{Número} - {Título}.{ext}` | Regra padrão da organização. Campos: `{Artista}` (do álbum), `{ArtistaFaixa}`, `{Álbum}`, `{Número}`, `{Título}`, `{Ano}`, `{Gênero}`, `{ext}`. |
 | `ENABLE_FINGERPRINT` | `true` | Liga a camada 4 (fingerprint acústico; CPU intensiva). Exige `libchromaprint` e `ffmpeg` no sistema; se faltarem, a camada é pulada. |
+| `FINGERPRINT_WORKERS` | `4` | Threads para calcular fingerprints (a 1ª análise de ~5000 faixas leva alguns minutos; as seguintes reaproveitam o cache). |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origens permitidas no CORS, separadas por vírgula. |
 | `AUTH_REQUIRED_FOR_CHANGES` | `false` | Se `true`, rotas que alteram dados (scan, editar, lixeira, duplicatas, organizar) e o log de atividade exigem login. Leitura e streaming continuam abertos. |
 | `ALLOW_REGISTRATION` | _(vazio = automático)_ | `true`/`false` força o cadastro aberto/fechado. Automático: aberto, exceto com `AUTH_REQUIRED_FOR_CHANGES=true` e já existindo um usuário (assim ninguém de fora cria conta). |

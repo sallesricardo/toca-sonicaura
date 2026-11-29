@@ -256,3 +256,18 @@ def test_trash_inside_library_is_not_indexed(music_dir, monkeypatch):
     assert os.listdir(f"{music_dir}/.trash")
     st = scan(music_dir)
     assert st["scanned"] == 2  # a.wav e c.wav; o arquivo da lixeira fica de fora
+
+
+def test_fingerprint_prefilter_keeps_copies_and_drops_unrelated():
+    import random
+
+    rnd = random.Random(7)
+    a = [rnd.getrandbits(32) for _ in range(300)]
+    # cópia com ruído (alguns bits trocados) e deslocada em 5 quadros
+    noisy = [x ^ (1 << rnd.randrange(32)) if rnd.random() < 0.5 else x for x in a]
+    shifted = [0] * 5 + noisy
+    other = [rnd.getrandbits(32) for _ in range(300)]
+    assert fp.might_match(a, a)
+    assert fp.might_match(a, shifted)
+    assert not fp.might_match(a, other)
+    assert fp.might_match(a[:40], other[:40])  # curto demais: não decide, deixa o completo comparar

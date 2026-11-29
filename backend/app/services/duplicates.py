@@ -5,6 +5,7 @@ Camadas: (1) nome+tamanho (só quando não há hash), (2) hash parcial,
 """
 import os
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session, joinedload
@@ -167,12 +168,17 @@ def detect_duplicates(
     if use_fingerprint:
         need = [t for t in tracks if t.fingerprint is None]
         grow(len(need))
-        for i, t in enumerate(need, 1):
-            # "" = tentamos e falhou; evita retentar até o arquivo mudar
-            t.fingerprint = fp.compute_fingerprint(paths[t.id]) or ""
-            tick(os.path.basename(paths[t.id]))
-            if i % 20 == 0:
-                db.commit()
+        # fpcalc/ffmpeg rodam fora do GIL: algumas threads aceleram bastante. O banco só é
+        # tocado nesta thread.
+        workers = max(1, get_settings().FINGERPRINT_WORKERS)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            results = pool.map(fp.compute_fingerprint, (paths[t.id] for t in need))
+            for i, (t, value) in enumerate(zip(need, results), 1):
+                # "" = tentamos e falhou; evita retentar até o arquivo mudar
+                t.fingerprint = value or ""
+                tick(os.path.basename(paths[t.id]))
+                if i % 20 == 0:
+                    db.commit()
         db.commit()
 
         uf = _UnionFind()
@@ -182,12 +188,18 @@ def detect_duplicates(
             (t for t in tracks if t.fingerprint and t.duracao_segundos),
             key=lambda t: t.duracao_segundos,
         )
+        raw = {t.id: fp.decode(t.fingerprint) for t in with_fp}
+        grow(len(with_fp))  # a comparação também avança a barra (uma faixa por passo)
         for i, a in enumerate(with_fp):
+            tick(os.path.basename(paths[a.id]))
             for b in with_fp[i + 1:]:
                 if b.duracao_segundos - a.duracao_segundos > fp.MAX_DURATION_DIFF:
                     break
                 if uf.find(a.id) == uf.find(b.id):
                     continue  # já ligadas por hash
+                ra, rb = raw[a.id], raw[b.id]
+                if ra and rb and not fp.might_match(ra, rb):
+                    continue  # claramente diferentes: evita a comparação lenta
                 sim = fp.similarity(a.duracao_segundos, a.fingerprint, b.duracao_segundos, b.fingerprint)
                 if sim >= fp.SIMILARITY_THRESHOLD:
                     edges.append((a.id, b.id, "fingerprint", round(sim, 4)))
