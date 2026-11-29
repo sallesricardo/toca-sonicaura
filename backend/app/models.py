@@ -37,6 +37,8 @@ class Artist(Base):
     nome_normalizado: Mapped[Optional[str]] = mapped_column(
         String(255), index=True, nullable=True
     )
+    # Texto de busca: nome sem acentos/maiúsculas (ver services.text.normalize)
+    busca: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -58,6 +60,8 @@ class Album(Base):
     ano: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     # Nome do arquivo no cache (COVERS_DIR) ou caminho absoluto de uma capa externa
     capa_caminho: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    # Texto de busca: "título artista-do-álbum" sem acentos/maiúsculas
+    busca: Mapped[Optional[str]] = mapped_column(String(600), nullable=True)
     # Já procuramos capa para este álbum (evita reabrir os arquivos a cada scan)
     capa_verificada: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -82,6 +86,10 @@ class Track(Base):
     numero_faixa: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     genero: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     ano: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+
+    # Texto de busca: "título artista álbum" sem acentos/maiúsculas, mantido por scanner.apply_meta.
+    # A busca vira um LIKE no banco, em vez de ler todas as faixas para filtrar em Python.
+    busca: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     caminho_arquivo: Mapped[str] = mapped_column(String(1000), nullable=False)
     formato: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)

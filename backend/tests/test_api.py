@@ -111,15 +111,16 @@ def test_list_tracks_search_and_names():
     tag = uuid.uuid4().hex[:8]
     db = SessionLocal()
     try:
-        artista = models.Artist(nome=f"Banda {tag}", nome_normalizado=f"banda {tag}")
+        artista = models.Artist(nome=f"Banda {tag}", nome_normalizado=f"banda {tag}", busca=f"banda {tag}")
         db.add(artista)
         db.flush()
-        album = models.Album(titulo=f"Disco {tag}", artista_id=artista.id)
+        album = models.Album(titulo=f"Disco {tag}", artista_id=artista.id, busca=f"disco {tag} banda {tag}")
         db.add(album)
         db.flush()
         db.add(
             models.Track(
                 titulo=f"Musica {tag}",
+                busca=f"musica {tag} banda {tag} disco {tag}",
                 artista_id=artista.id,
                 album_id=album.id,
                 caminho_arquivo=f"x/{tag}.mp3",

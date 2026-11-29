@@ -29,7 +29,8 @@ def list_artists(
     limit: int = Query(100, ge=1, le=1000),
 ):
     """Artistas (da faixa) com contagem de álbuns e faixas. Total em `X-Total-Count`."""
-    rows = (
+    termo = normalize(q) if q else ""
+    query = (
         db.query(
             models.Artist.id,
             models.Artist.nome,
@@ -38,14 +39,12 @@ def list_artists(
         )
         .join(T, T.artista_id == models.Artist.id)
         .filter(*_visible())
-        .group_by(models.Artist.id, models.Artist.nome)
-        .all()
     )
-    termo = normalize(q) if q else ""
+    if termo:
+        query = query.filter(models.Artist.busca.contains(termo, autoescape=True))
+    rows = query.group_by(models.Artist.id, models.Artist.nome).all()
     items = [
-        ArtistListItem(id=r[0], nome=r[1], total_albuns=r[2], total_faixas=r[3])
-        for r in rows
-        if not termo or termo in normalize(r[1])
+        ArtistListItem(id=r[0], nome=r[1], total_albuns=r[2], total_faixas=r[3]) for r in rows
     ]
     if sort == "faixas":
         items.sort(key=lambda a: (-a.total_faixas, normalize(a.nome)))
@@ -85,16 +84,14 @@ def list_albums(
         query = query.filter(
             (models.Album.artista_id == artista_id) | models.Album.id.in_(by_track)
         )
+    termo = normalize(q) if q else ""
+    if termo:
+        query = query.filter(models.Album.busca.contains(termo, autoescape=True))
     rows = query.all()
 
     def name(a: models.Album) -> str:
         return a.artista.nome if a.artista else ""
 
-    termo = normalize(q) if q else ""
-    rows = [
-        r for r in rows
-        if not termo or termo in normalize(f"{r[0].titulo} {name(r[0])}")
-    ]
     if sort == "artista":
         rows.sort(key=lambda r: (normalize(name(r[0])), normalize(r[0].titulo), r[0].id))
     elif sort == "ano":

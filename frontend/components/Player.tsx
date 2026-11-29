@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { formatTime, streamUrl, type Track } from "@/lib/api";
+import { coverUrl, formatTime, streamUrl, type Track } from "@/lib/api";
 import type { RepeatMode } from "@/lib/usePlayerQueue";
 import Cover from "./Cover";
 
@@ -32,7 +32,8 @@ type Props = {
   queueOpen: boolean;
   onPrev: () => void;
   onNext: () => void;
-  onEnded: () => void;
+  /** Avança sozinho; devolve a faixa que passa a tocar (ou null no fim da fila) */
+  onEnded: () => { track: Track; nonce: number } | null;
   onToggleShuffle: () => void;
   onCycleRepeat: () => void;
   onToggleQueue: () => void;
@@ -85,6 +86,8 @@ export default function Player({
     } catch {}
   }, [volume]);
 
+  // "id:nonce" da faixa que o fim-da-faixa já carregou, para o efeito abaixo não recarregá-la
+  const preloadedKey = useRef<string | null>(null);
   const pendingStart = useRef<number | null>(null); // posição de retomada ainda não aplicada
   const startRef = useRef({ autoplay, startAt });
   useEffect(() => {
@@ -102,6 +105,10 @@ export default function Player({
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
+      return;
+    }
+    if (preloadedKey.current === `${trackId}:${nonce}`) {
+      preloadedKey.current = null; // já carregada pelo handler de "ended"
       return;
     }
     audio.src = streamUrl(trackId);
@@ -126,6 +133,57 @@ export default function Player({
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted;
   }, [muted]);
+
+  // Título da aba: "Música — Artista" enquanto há faixa
+  useEffect(() => {
+    document.title = track
+      ? `${track.titulo} — ${track.artista_nome ?? "Artista Desconhecido"} · Toca SonicAura`
+      : "Toca SonicAura";
+  }, [track?.titulo, track?.artista_nome, track != null]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Media Session: título/capa e botões na tela de bloqueio e nas notificações do celular
+  const cb = useRef({ onPrev, onNext });
+  useEffect(() => {
+    cb.current = { onPrev, onNext };
+  });
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.metadata = track
+      ? new MediaMetadata({
+          title: track.titulo,
+          artist: track.artista_nome ?? "Artista Desconhecido",
+          album: track.album_titulo ?? "",
+          artwork:
+            track.has_cover && track.album_id != null
+              ? [{ src: new URL(coverUrl(track.album_id), location.href).href }]
+              : [],
+        })
+      : null;
+  }, [track?.id, track?.titulo, track?.artista_nome, track?.album_titulo, track?.album_id, track?.has_cover]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    navigator.mediaSession.playbackState = track ? (playing ? "playing" : "paused") : "none";
+  }, [playing, track != null]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!("mediaSession" in navigator)) return;
+    const ms = navigator.mediaSession;
+    const audio = () => audioRef.current;
+    const set = (a: MediaSessionAction, h: MediaSessionActionHandler | null) => {
+      try {
+        ms.setActionHandler(a, h);
+      } catch {}
+    };
+    set("play", () => void audio()?.play().catch(() => {}));
+    set("pause", () => audio()?.pause());
+    set("previoustrack", () => cb.current.onPrev());
+    set("nexttrack", () => cb.current.onNext());
+    set("seekto", (d) => {
+      if (d.seekTime != null && audio()) audio()!.currentTime = d.seekTime;
+    });
+    return () => {
+      (["play", "pause", "previoustrack", "nexttrack", "seekto"] as const).forEach((a) => set(a, null));
+    };
+  }, []);
 
   useImperativeHandle(ref, () => ({
     toggle: togglePlay,
@@ -178,7 +236,17 @@ export default function Player({
           if (Number.isFinite(e.currentTarget.duration))
             setDuration(e.currentTarget.duration);
         }}
-        onEnded={onEnded}
+        onEnded={(e) => {
+          // Troca a faixa aqui mesmo, de forma síncrona: com a tela bloqueada o React pode
+          // demorar a renderizar e o sistema suspende o áudio se nada tocar logo em seguida.
+          const audio = e.currentTarget;
+          const nxt = onEnded();
+          if (!nxt) return;
+          preloadedKey.current = `${nxt.track.id}:${nxt.nonce}`;
+          pendingStart.current = null;
+          audio.src = streamUrl(nxt.track.id);
+          audio.play().catch(() => {});
+        }}
         onError={() => setError("Não foi possível reproduzir esta faixa.")}
       />
 

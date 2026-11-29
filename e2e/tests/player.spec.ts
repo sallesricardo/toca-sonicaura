@@ -46,3 +46,20 @@ test("player: atalhos de teclado, fila, aleatório e repetir", async ({ page }) 
   await page.keyboard.type("m s");
   await expect(search).toHaveValue("m s");
 });
+
+test("título da página mostra a faixa e, ao terminar, a próxima toca sozinha", async ({ page }) => {
+  await openAndScan(page);
+  await page.getByRole("button", { name: /Halo/ }).first().click();
+  await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveTitle(/Halo — .+ · Toca SonicAura/);
+  const first = await page.title();
+
+  // pula para o fim da faixa: o "ended" deve carregar e tocar a próxima na hora
+  const audio = page.locator("audio");
+  await audio.evaluate((a: HTMLAudioElement) => {
+    a.currentTime = Math.max(a.duration - 0.3, 0);
+  });
+  await expect.poll(() => page.title(), { timeout: 15_000 }).not.toBe(first);
+  await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible();
+  expect(await audio.evaluate((a: HTMLAudioElement) => a.paused)).toBe(false);
+});

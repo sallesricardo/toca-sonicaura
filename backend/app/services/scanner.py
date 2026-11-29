@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services.constants import TMP_PREFIX, UNKNOWN_ALBUM, UNKNOWN_ARTIST
 from app.services.covers import ensure_album_cover, find_external_cover
+from app.services.text import normalize
 
 SUPPORTED_EXTENSIONS = {".mp3", ".flac", ".ogg", ".m4a", ".wav"}
 
@@ -53,7 +54,7 @@ def get_or_create_artist(db: Session, name: str) -> models.Artist:
         .first()
     )
     if not artist:
-        artist = models.Artist(nome=nome_limpo, nome_normalizado=nome_norm)
+        artist = models.Artist(nome=nome_limpo, nome_normalizado=nome_norm, busca=normalize(nome_limpo))
         db.add(artist)
         db.flush()
     return artist
@@ -69,7 +70,13 @@ def get_or_create_album(
         .first()
     )
     if not album:
-        album = models.Album(titulo=titulo_limpo, artista_id=artist_id, ano=year)
+        artist_name = db.get(models.Artist, artist_id).nome if artist_id else ""
+        album = models.Album(
+            titulo=titulo_limpo,
+            artista_id=artist_id,
+            ano=year,
+            busca=normalize(f"{titulo_limpo} {artist_name}"),
+        )
         db.add(album)
         db.flush()
     elif year and not album.ano:
@@ -155,6 +162,7 @@ def apply_meta(db: Session, track: models.Track, meta: Dict[str, Any]) -> models
     album = get_or_create_album(db, meta["album"], album_artist.id, meta["ano"])
 
     track.titulo = meta["titulo"]
+    track.busca = normalize(f"{meta['titulo']} {artist.nome} {album.titulo}")
     track.artista_id = artist.id
     track.album_id = album.id
     track.numero_faixa = meta["numero_faixa"]

@@ -43,7 +43,8 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Segurança e Interface
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
-  - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos, filtros (gênero, ano, formato), ordenação e "Carregar mais".
+  - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
+  - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos (coluna normalizada no banco), filtros (gênero, ano, formato), ordenação e "Carregar mais".
   - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.

@@ -79,32 +79,15 @@ def list_tracks(
         query = query.filter(models.Track.ano == ano)
     if formato:
         query = query.filter(func.lower(models.Track.formato) == formato.strip().lower().lstrip("."))
+    termo = normalize(q) if q else ""
+    if termo:
+        # `busca` já guarda título+artista+álbum sem acentos/maiúsculas: é só um LIKE no banco
+        query = query.filter(models.Track.busca.contains(termo, autoescape=True))
     ordered = query.order_by(*_order_by(sort, order))
+    response.headers["X-Total-Count"] = str(query.count())
     loaders = (joinedload(models.Track.artista), joinedload(models.Track.album).joinedload(models.Album.artista))
 
-    termo = normalize(q) if q else ""
-    if not termo:
-        response.headers["X-Total-Count"] = str(query.count())
-        return ordered.options(*loaders).offset(skip).limit(limit).all()
-
-    # Busca sem acentos: SQLite e PostgreSQL não normalizam acentos de forma portável,
-    # então filtramos em Python sobre (id, título, artista, álbum) e só então
-    # carregamos as faixas da página pedida.
-    rows = ordered.with_entities(
-        models.Track.id, models.Track.titulo, models.Artist.nome, models.Album.titulo
-    ).all()
-    matched = [
-        r[0] for r in rows if termo in normalize(" ".join(x for x in r[1:] if x))
-    ]
-    response.headers["X-Total-Count"] = str(len(matched))
-    ids = matched[skip : skip + limit]
-    if not ids:
-        return []
-    found = {
-        t.id: t
-        for t in db.query(models.Track).options(*loaders).filter(models.Track.id.in_(ids))
-    }
-    return [found[i] for i in ids]
+    return ordered.options(*loaders).offset(skip).limit(limit).all()
 
 
 @router.get("/{track_id}", response_model=TrackRead)

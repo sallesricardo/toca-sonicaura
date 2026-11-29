@@ -263,7 +263,7 @@ Ao detectar duas faixas equivalentes:
 - [ ] Passar um leitor de tela e checar contraste (acessibilidade).
 
 ### Desempenho e escala
-- [ ] Coluna normalizada e indexada para busca (hoje a busca sem acentos filtra em Python) e para as listas de artistas/álbuns.
+- [x] Coluna normalizada para busca (`busca` em faixas, álbuns e artistas; migração 7e096cde5e8f com preenchimento dos dados existentes). A busca sem acentos agora é um `LIKE` no banco, mantido em `apply_meta`. Com 20 mil faixas: faixas ~118→22 ms, álbuns ~129→29 ms. Observação: `LIKE '%x%'` não usa índice btree; o ganho vem de não carregar tudo em Python. Possível passo futuro: índice `pg_trgm` no PostgreSQL. Sugestões (`/api/suggestions`) continuam em Python por causa da tolerância a erros de digitação.
 - [ ] Estado do scan fora da memória do processo (sobrevive a reinício do container; permite mais de um worker).
 - [ ] Retenção/limpeza do log de auditoria e exportação (CSV).
 
