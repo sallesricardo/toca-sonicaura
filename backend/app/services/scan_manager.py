@@ -1,20 +1,65 @@
 """Executa o scan da biblioteca em uma thread e expõe o progresso.
 
-O estado vive em memória do processo: use um único worker do uvicorn
-(o padrão). Para múltiplos workers, mova o estado para o banco.
+O progresso "ao vivo" fica em memória (um único worker do uvicorn, o padrão) e é
+gravado na tabela `scan_runs` a cada poucos segundos: se o servidor reiniciar no meio,
+o último estado não se perde e o scan interrompido aparece como falho.
 """
+import json
+import logging
 import os
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from app import models
 from app.database import SessionLocal
 from app.services import audit
 from app.services.duplicates import detect_duplicates
 from app.services.scanner import scan_directory
 
 MAX_ERRORS_KEPT = 50
+PERSIST_INTERVAL = 2.0  # segundos entre gravações do progresso
+RUNS_KEPT = 20
+INTERRUPTED_MSG = "Interrompido: o servidor foi reiniciado durante o scan."
+log = logging.getLogger(__name__)
+
+_FIELDS = (
+    "id", "kind", "state", "music_dir", "phase", "total", "processed", "added", "updated",
+    "unchanged", "missing", "error_count", "current_file", "scanned", "duplicate_groups",
+    "duplicate_tracks", "fingerprint_enabled", "fatal_error", "started_at", "finished_at",
+)
+
+
+def _persist(snap: Dict[str, Any], prune: bool = False) -> None:
+    """Grava o estado em `scan_runs` (best-effort: o scan não pode falhar por causa disso)."""
+    if not snap.get("id"):
+        return
+    db = SessionLocal()
+    try:
+        row = db.get(models.ScanRun, snap["id"]) or models.ScanRun(id=snap["id"])
+        for f in _FIELDS:
+            setattr(row, f, snap[f])
+        row.errors = json.dumps(snap["errors"], ensure_ascii=False)
+        db.add(row)
+        if prune:
+            old = (
+                db.query(models.ScanRun.id)
+                .order_by(models.ScanRun.started_at.desc())
+                .offset(RUNS_KEPT)
+                .all()
+            )
+            if old:
+                db.query(models.ScanRun).filter(models.ScanRun.id.in_([o.id for o in old])).delete(
+                    synchronize_session=False
+                )
+        db.commit()
+    except Exception:
+        db.rollback()
+        log.exception("Falha ao gravar o estado do scan")
+    finally:
+        db.close()
 
 
 class ScanState:
@@ -41,6 +86,45 @@ class ScanState:
         self.fatal_error: Optional[str] = None
         self.started_at: Optional[datetime] = None
         self.finished_at: Optional[datetime] = None
+        self._last_saved = 0.0
+
+    def _save(self, force: bool = False, prune: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._last_saved < PERSIST_INTERVAL:
+            return
+        self._last_saved = now
+        _persist(self.snapshot(), prune=prune)
+
+    def load_last(self) -> None:
+        """No início do servidor: recupera o último scan. Se ele estava rodando, o processo
+        que o executava morreu, então vira "failed"."""
+        db = SessionLocal()
+        try:
+            row = db.query(models.ScanRun).order_by(models.ScanRun.started_at.desc()).first()
+            if row is None:
+                return
+            with self._lock:
+                for f in _FIELDS:
+                    setattr(self, f, getattr(row, f))
+                try:
+                    self.errors = json.loads(row.errors or "[]")
+                except ValueError:
+                    self.errors = []
+                if self.state == "running":
+                    self.state = "failed"
+                    self.fatal_error = INTERRUPTED_MSG
+                    self.phase = None
+                    self.current_file = None
+                    self.finished_at = datetime.now(timezone.utc)
+                    interrupted = True
+                else:
+                    interrupted = False
+            if interrupted:
+                _persist(self.snapshot())
+        except Exception:
+            log.exception("Falha ao carregar o último scan")
+        finally:
+            db.close()
 
     # --- API usada pelo scanner -------------------------------------------
     def set_total(self, total: int) -> None:
@@ -57,6 +141,7 @@ class ScanState:
                 self.updated += 1
             elif outcome == "unchanged":
                 self.unchanged += 1
+        self._save()
 
     def add_total(self, n: int) -> None:
         with self._lock:
@@ -68,6 +153,7 @@ class ScanState:
             self.processed += 1
             if path:
                 self.current_file = path
+        self._save()
 
     def set_phase(self, phase: str) -> None:
         with self._lock:
@@ -76,6 +162,7 @@ class ScanState:
             self.phase = phase
             self.total = self.processed = 0
             self.current_file = None
+        self._save(force=True)
 
     def add_error(self, message: str) -> None:
         with self._lock:
@@ -104,7 +191,8 @@ class ScanState:
             self.fatal_error = None
             self.started_at = datetime.now(timezone.utc)
             self.finished_at = None
-            return True
+        self._save(force=True)
+        return True
 
     def finish(self, result: Optional[Dict[str, Any]], fatal: Optional[str]) -> None:
         with self._lock:
@@ -118,6 +206,7 @@ class ScanState:
             self.state = "failed" if fatal else "completed"
             self.current_file = None
             self.finished_at = datetime.now(timezone.utc)
+        self._save(force=True, prune=True)
 
     def snapshot(self) -> Dict[str, Any]:
         with self._lock:

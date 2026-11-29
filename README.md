@@ -43,6 +43,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Segurança e Interface
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
+  - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
   - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos (coluna normalizada no banco), filtros (gênero, ano, formato), ordenação e "Carregar mais".
   - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
@@ -120,7 +121,7 @@ Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 > Faixas fora do `MUSIC_DIR` não são movidas, e imagens soltas na pasta (`folder.jpg`) não acompanham
 > as faixas.
 
-> O estado do scan fica na memória do processo: rode o uvicorn com um único worker (o padrão).
+> O progresso ao vivo do scan fica na memória do processo (e é gravado no banco em `scan_runs`, então sobrevive a reinícios): rode o uvicorn com um único worker (o padrão). O "tocando agora" também é em memória.
 > Se você já tem um banco, rode `alembic upgrade head` para criar as colunas `mtime`, `bitrate` e `is_missing`.
 
 ### Frontend (Next.js)
@@ -204,6 +205,8 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/artists` | Artistas com total de álbuns e faixas (`q`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/albums` | Álbuns com faixas, duração e capa (`q`, `artista_id`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
+| `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
+| `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
 | `GET` | `/api/audit` | Log de auditoria (`action`, `q`, `skip`, `limit`): logins, cadastros, scans, edições, lixeira, duplicatas e organização |
 | `GET` | `/api/health` | Estado da API e se o login é exigido / cadastro aberto |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |

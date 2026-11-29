@@ -13,6 +13,7 @@ import EditDialog from "./EditDialog";
 import HelpDialog from "./HelpDialog";
 import LibraryBrowser from "./LibraryBrowser";
 import LoginDialog from "./LoginDialog";
+import OtherDevices from "./OtherDevices";
 import Organize from "./Organize";
 import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
@@ -295,6 +296,18 @@ export default function Shell() {
           onClose={() => setQueueOpen(false)}
         />
       )}
+      <OtherDevices
+        onContinue={async (d) => {
+          try {
+            const { items } = await fetchTracks({ ids: [d.track.id], limit: 1 });
+            if (!items[0]) return notify("error", "Esta faixa não está mais na biblioteca.");
+            pq.restore({ queue: items, index: 0, shuffle: pq.shuffle, repeat: pq.repeat, position: d.position });
+            notify("ok", "Faixa carregada, pausada na mesma posição. Toque em play para continuar.");
+          } catch {
+            notify("error", "Não foi possível carregar a faixa.");
+          }
+        }}
+      />
       <Player
         ref={playerRef}
         track={pq.current}

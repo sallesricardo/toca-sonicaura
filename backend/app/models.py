@@ -178,3 +178,31 @@ class AuditLog(Base):
     target: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     detail: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON
     ip: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+
+
+class ScanRun(Base):
+    """Estado de cada scan/detecção de duplicatas: sobrevive a reinícios do servidor."""
+
+    __tablename__ = "scan_runs"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20), default="scan")
+    state: Mapped[str] = mapped_column(String(20), default="running")
+    music_dir: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    phase: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    total: Mapped[int] = mapped_column(Integer, default=0)
+    processed: Mapped[int] = mapped_column(Integer, default=0)
+    added: Mapped[int] = mapped_column(Integer, default=0)
+    updated: Mapped[int] = mapped_column(Integer, default=0)
+    unchanged: Mapped[int] = mapped_column(Integer, default=0)
+    missing: Mapped[int] = mapped_column(Integer, default=0)
+    error_count: Mapped[int] = mapped_column(Integer, default=0)
+    errors: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # JSON
+    current_file: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    scanned: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_groups: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_tracks: Mapped[int] = mapped_column(Integer, default=0)
+    fingerprint_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    fatal_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -5,8 +5,9 @@ import logging
 
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing
 
+from app.services.scan_manager import scan_state
 import app.models  # noqa: F401  garante que os modelos estejam registrados
 
 
@@ -19,6 +20,7 @@ async def lifespan(app: FastAPI):
             "SECRET_KEY padrão em uso: defina uma própria no .env antes de expor o app fora do seu computador."
         )
     Base.metadata.create_all(bind=engine)
+    scan_state.load_last()
     yield
     # Finalização / Shutdown
 
@@ -53,6 +55,7 @@ app.include_router(trash.router, prefix="/api")
 app.include_router(organize.router, prefix="/api")
 app.include_router(audit.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
+app.include_router(now_playing.router, prefix="/api")
 
 
 def main():

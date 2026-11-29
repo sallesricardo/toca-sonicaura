@@ -3,6 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { coverUrl, formatTime, streamUrl, type Track } from "@/lib/api";
 import type { RepeatMode } from "@/lib/usePlayerQueue";
+import { sendNowPlaying, uid } from "@/lib/nowPlaying";
 import Cover from "./Cover";
 
 /** Controles expostos ao Shell (atalhos de teclado). */
@@ -88,6 +89,10 @@ export default function Player({
 
   // "id:nonce" da faixa que o fim-da-faixa já carregou, para o efeito abaixo não recarregá-la
   const preloadedKey = useRef<string | null>(null);
+  // "Tocando agora" (outros dispositivos): qual faixa/execução está carregada, sem esperar o React
+  const currentId = useRef<number | null>(null);
+  const playId = useRef<string | null>(null);
+  const lastBeat = useRef(0);
   const pendingStart = useRef<number | null>(null); // posição de retomada ainda não aplicada
   const startRef = useRef({ autoplay, startAt });
   useEffect(() => {
@@ -100,7 +105,9 @@ export default function Player({
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
+    currentId.current = trackId ?? null;
     if (trackId == null) {
+      playId.current = null;
       // A fila ficou sem faixa atual: para e solta o arquivo
       audio.pause();
       audio.removeAttribute("src");
@@ -111,6 +118,7 @@ export default function Player({
       preloadedKey.current = null; // já carregada pelo handler de "ended"
       return;
     }
+    playId.current = uid();
     audio.src = streamUrl(trackId);
     const { autoplay: auto, startAt: from } = startRef.current;
     pendingStart.current = from > 0 ? from : null;
@@ -133,6 +141,11 @@ export default function Player({
   useEffect(() => {
     if (audioRef.current) audioRef.current.muted = muted;
   }, [muted]);
+
+  // A fila ficou sem faixa: o servidor deixa de mostrar este dispositivo
+  useEffect(() => {
+    if (trackId == null && lastBeat.current > 0) beat();
+  }, [trackId]);
 
   // Título da aba: "Música — Artista" enquanto há faixa
   useEffect(() => {
@@ -198,6 +211,21 @@ export default function Player({
     getPosition: () => pendingStart.current ?? audioRef.current?.currentTime ?? 0,
   }));
 
+  /** Informa o servidor (a cada ~5 s tocando e a cada play/pause). Falhas são ignoradas. */
+  function beat() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    lastBeat.current = Date.now();
+    const id = currentId.current;
+    void sendNowPlaying({
+      track_id: id,
+      play_id: playId.current,
+      playing: id != null && !audio.paused && !audio.ended,
+      position: Number.isFinite(audio.currentTime) ? audio.currentTime : 0,
+      duration: Number.isFinite(audio.duration) ? audio.duration : null,
+    });
+  }
+
   function togglePlay() {
     const audio = audioRef.current;
     if (!audio || !track) return;
@@ -226,12 +254,17 @@ export default function Player({
         onPlay={() => {
           setPlaying(true);
           onPlayingChange(true);
+          beat();
         }}
         onPause={() => {
           setPlaying(false);
           onPlayingChange(false);
+          beat();
         }}
-        onTimeUpdate={(e) => setCurrent(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          setCurrent(e.currentTarget.currentTime);
+          if (Date.now() - lastBeat.current >= 5000) beat();
+        }}
         onLoadedMetadata={(e) => {
           if (Number.isFinite(e.currentTarget.duration))
             setDuration(e.currentTarget.duration);
@@ -243,6 +276,8 @@ export default function Player({
           const nxt = onEnded();
           if (!nxt) return;
           preloadedKey.current = `${nxt.track.id}:${nxt.nonce}`;
+          currentId.current = nxt.track.id;
+          playId.current = uid();
           pendingStart.current = null;
           audio.src = streamUrl(nxt.track.id);
           audio.play().catch(() => {});

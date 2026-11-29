@@ -21,6 +21,7 @@ const LABELS: Record<string, string> = {
   metadata_updated: "Metadados editados",
   metadata_bulk_updated: "Metadados editados em lote",
   organize_executed: "Biblioteca organizada",
+  track_played: "Começou a ouvir",
 };
 
 const DANGER = new Set(["login_failed", "login_blocked", "scan_failed", "trash_purged"]);

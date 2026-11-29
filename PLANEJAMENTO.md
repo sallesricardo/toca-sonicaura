@@ -264,7 +264,9 @@ Ao detectar duas faixas equivalentes:
 
 ### Desempenho e escala
 - [x] Coluna normalizada para busca (`busca` em faixas, álbuns e artistas; migração 7e096cde5e8f com preenchimento dos dados existentes). A busca sem acentos agora é um `LIKE` no banco, mantido em `apply_meta`. Com 20 mil faixas: faixas ~118→22 ms, álbuns ~129→29 ms. Observação: `LIKE '%x%'` não usa índice btree; o ganho vem de não carregar tudo em Python. Possível passo futuro: índice `pg_trgm` no PostgreSQL. Sugestões (`/api/suggestions`) continuam em Python por causa da tolerância a erros de digitação.
-- [ ] Estado do scan fora da memória do processo (sobrevive a reinício do container; permite mais de um worker).
+- [x] Estado do scan gravado no banco (`scan_runs`, a cada ~2 s e ao fim; guarda os 20 últimos). Se o servidor reinicia no meio de um scan, ele reaparece como "falhou: interrompido". O progresso ao vivo ainda é em memória, então continua valendo um único worker; para vários workers seria preciso ler o progresso do banco.
+- [x] "Tocando agora" entre dispositivos (`PUT/GET /api/now-playing`): estado efêmero em memória (decisão: sem Redis, projeto de um usuário/um worker; só valeria com vários workers ou controle remoto). A tela consulta a cada 5 s e oferece "Continuar aqui". Cada música que começa a tocar vai para a atividade (`track_played`).
+- [ ] Retenção da auditoria: `track_played` cresce rápido; limpar entradas antigas passa a ser mais importante.
 - [ ] Retenção/limpeza do log de auditoria e exportação (CSV).
 
 ### Funcionalidades
