@@ -1,0 +1,15 @@
+{
+  "name": "sonicaura-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Testes de ponta a ponta (navegador real) do Toca SonicAura",
+  "scripts": {
+    "test": "playwright test",
+    "install-browser": "playwright install --with-deps chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@types/node": "^20",
+    "typescript": "^5"
+  }
+}

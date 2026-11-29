@@ -32,7 +32,9 @@ function detailText(d: AuditEntry["detail"]): string {
     .join(" · ");
 }
 
-export default function Activity({ dataVersion }: { dataVersion: number }) {
+/** `active` = a aba está visível: só então carregamos, e sempre que ela é aberta (logins falhos
+ *  e outras ações não mudam a biblioteca, então `dataVersion` sozinho não basta). */
+export default function Activity({ dataVersion, active }: { dataVersion: number; active: boolean }) {
   const [action, setAction] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<AuditEntry[]>([]);
@@ -41,6 +43,7 @@ export default function Activity({ dataVersion }: { dataVersion: number }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     const timer = setTimeout(
       async () => {
@@ -62,7 +65,7 @@ export default function Activity({ dataVersion }: { dataVersion: number }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [action, query, dataVersion]);
+  }, [action, query, dataVersion, active]);
 
   async function more() {
     setLoading(true);

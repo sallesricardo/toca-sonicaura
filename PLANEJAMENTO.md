@@ -258,8 +258,8 @@ Ao detectar duas faixas equivalentes:
 - [x] Ler o IP real atrás de proxy reverso: `TRUSTED_PROXIES` (o `X-Forwarded-For` só é aceito de proxies listados, sem permitir forjar o IP).
 
 ### Qualidade e automação
-- [ ] Testes automatizados do frontend (o roteiro E2E com Playwright da Fase 6 virar parte do repositório).
-- [ ] CI (GitHub Actions): testes do backend em SQLite e PostgreSQL, `alembic check`, lint/tsc/build do frontend e build das imagens Docker.
+- [x] Testes automatizados de ponta a ponta do frontend (`e2e/`, Playwright com navegador real: navegação, filtros, player/atalhos, fila persistente, ações em massa, edição em lote, login e atividade).
+- [x] CI (GitHub Actions, `.github/workflows/ci.yml`): testes do backend em SQLite e PostgreSQL, `alembic check`, lint/tsc/build do frontend, testes E2E e build das imagens Docker.
 - [ ] Passar um leitor de tela e checar contraste (acessibilidade).
 
 ### Desempenho e escala

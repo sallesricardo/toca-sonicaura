@@ -262,7 +262,7 @@ export default function Shell() {
           <Organize busy={running} onChanged={bump} onNotice={notify} />
         </div>
         <div hidden={tab !== "activity"}>
-          <Activity dataVersion={dataVersion} />
+          <Activity dataVersion={dataVersion} active={tab === "activity"} />
         </div>
       </main>
 
