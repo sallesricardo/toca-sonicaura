@@ -15,6 +15,7 @@ import {
   type Track,
   type TrackQuery,
 } from "@/lib/api";
+import BulkEditDialog from "./BulkEditDialog";
 import Cover from "./Cover";
 
 const PAGE = 100;
@@ -39,6 +40,8 @@ type Props = {
   onEnqueue: (tracks: Track[]) => void;
   onPlayNext: (tracks: Track[]) => void;
   onBulkTrashed: (ids: number[]) => void;
+  /** Faixas cujos metadados foram alterados em lote (para atualizar a fila) */
+  onBulkEdited: (ids: number[]) => void;
   onChanged: () => void;
   onNotice: (kind: "ok" | "error", text: string) => void;
 };
@@ -125,7 +128,9 @@ export default function LibraryBrowser(p: Props) {
   const [stats, setStats] = useState<Stats | null>(null);
 
   const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Map<number, Track>>(new Map());
+  const [bulkEditing, setBulkEditing] = useState(false);
+  const [selectingAll, setSelectingAll] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   useEffect(() => {
@@ -138,27 +143,24 @@ export default function LibraryBrowser(p: Props) {
 
   const delay = query ? 250 : 0;
   const f = filters;
+  const trackQuery = (skip: number, limit: number): TrackQuery => ({
+    q: query,
+    artistaId: f.artist?.id,
+    albumId: f.album?.id,
+    genero: f.genero || undefined,
+    ano: f.ano ? Number(f.ano) : undefined,
+    formato: f.formato || undefined,
+    sort: trackSort,
+    order,
+    skip,
+    limit,
+  });
   const tracks = usePaged<Track>(
     view === "tracks",
     JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, trackSort, order]),
     dataVersion,
     delay,
-    (skip, limit, signal) =>
-      fetchTracks(
-        {
-          q: query,
-          artistaId: f.artist?.id,
-          albumId: f.album?.id,
-          genero: f.genero || undefined,
-          ano: f.ano ? Number(f.ano) : undefined,
-          formato: f.formato || undefined,
-          sort: trackSort,
-          order,
-          skip,
-          limit,
-        },
-        signal,
-      ),
+    (skip, limit, signal) => fetchTracks(trackQuery(skip, limit), signal),
   );
   const artists = usePaged<ArtistItem>(
     view === "artists",
@@ -181,7 +183,7 @@ export default function LibraryBrowser(p: Props) {
 
   function exitSelect() {
     setSelectMode(false);
-    setSelected(new Set());
+    setSelected(new Map());
   }
 
   function openArtist(a: ArtistItem) {
@@ -219,13 +221,31 @@ export default function LibraryBrowser(p: Props) {
     }
   }
 
-  const chosen = tracks.items.filter((t) => selected.has(t.id));
-  function toggle(id: number) {
+  const chosen = [...selected.values()];
+  function toggle(t: Track) {
     setSelected((s) => {
-      const n = new Set(s);
-      if (!n.delete(id)) n.add(id);
+      const n = new Map(s);
+      if (!n.delete(t.id)) n.set(t.id, t);
       return n;
     });
+  }
+
+  /** Seleciona TODAS as faixas do filtro atual (não só as já carregadas na tela). */
+  async function selectAllFiltered() {
+    setSelectingAll(true);
+    try {
+      const all = new Map<number, Track>();
+      for (let skip = 0; ; skip += 1000) {
+        const page = await fetchTracks(trackQuery(skip, 1000));
+        page.items.forEach((t) => all.set(t.id, t));
+        if (page.items.length === 0 || all.size >= page.total) break;
+      }
+      setSelected(all);
+    } catch (e) {
+      onNotice("error", e instanceof Error ? e.message : "Falha ao selecionar as faixas.");
+    } finally {
+      setSelectingAll(false);
+    }
   }
 
   async function bulkTrash() {
@@ -387,14 +407,30 @@ export default function LibraryBrowser(p: Props) {
           {progress && (
             <progress value={progress.done} max={progress.total} className="h-1.5 w-32 accent-emerald-400" aria-label="Progresso" />
           )}
-          <button disabled={!!progress} onClick={() => setSelected(new Set(tracks.items.map((t) => t.id)))} className="text-xs underline text-zinc-300 disabled:opacity-40">
+          <button
+            disabled={!!progress}
+            onClick={() => setSelected(new Map(tracks.items.map((t) => [t.id, t])))}
+            className="text-xs underline text-zinc-300 disabled:opacity-40"
+          >
             Selecionar carregadas
           </button>
+          {tracks.total > tracks.items.length && (
+            <button
+              disabled={!!progress || selectingAll}
+              onClick={selectAllFiltered}
+              className="text-xs underline text-zinc-300 disabled:opacity-40"
+            >
+              {selectingAll ? "Selecionando…" : `Selecionar todas (${tracks.total})`}
+            </button>
+          )}
           <button disabled={!chosen.length || !!progress} onClick={() => { p.onPlayNext(chosen); onNotice("ok", `${chosen.length} faixa(s) tocam a seguir.`); }} className={`${control} disabled:opacity-40`}>
             Tocar a seguir
           </button>
           <button disabled={!chosen.length || !!progress} onClick={() => { p.onEnqueue(chosen); onNotice("ok", `${chosen.length} faixa(s) adicionadas à fila.`); }} className={`${control} disabled:opacity-40`}>
             Adicionar à fila
+          </button>
+          <button disabled={!chosen.length || !!progress} onClick={() => setBulkEditing(true)} className={`${control} disabled:opacity-40`}>
+            Editar metadados
           </button>
           <button disabled={!chosen.length || !!progress} onClick={bulkTrash} className={`${control} text-red-300 disabled:opacity-40`}>
             Mover para a lixeira
@@ -426,13 +462,13 @@ export default function LibraryBrowser(p: Props) {
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={() => toggle(t.id)}
+                    onChange={() => toggle(t)}
                     aria-label={`Selecionar ${t.titulo}`}
                     className="ml-3 h-4 w-4 accent-emerald-400"
                   />
                 )}
                 <button
-                  onClick={() => (selectMode ? toggle(t.id) : p.onPlay(t, tracks.items))}
+                  onClick={() => (selectMode ? toggle(t) : p.onPlay(t, tracks.items))}
                   data-global-keys
                   aria-current={active ? "true" : undefined}
                   className="grid min-w-0 flex-1 grid-cols-[2rem_2.5rem_1fr_auto] items-center gap-3 px-3 py-2 text-left sm:grid-cols-[2rem_2.5rem_2fr_1.5fr_auto]"
@@ -524,6 +560,25 @@ export default function LibraryBrowser(p: Props) {
         >
           {cur.loading ? "Carregando…" : `Carregar mais (${cur.items.length}/${cur.total})`}
         </button>
+      )}
+      {bulkEditing && (
+        <BulkEditDialog
+          ids={chosen.map((t) => t.id)}
+          onClose={() => {
+            setBulkEditing(false);
+            exitSelect();
+          }}
+          onDone={(attempted, r) => {
+            p.onBulkEdited(attempted);
+            onNotice(
+              r.failed.length ? "error" : "ok",
+              r.failed.length
+                ? `${r.updated} faixa(s) editadas; ${r.failed.length} falharam.`
+                : `${r.updated} faixa(s) editadas.`,
+            );
+            p.onChanged();
+          }}
+        />
       )}
     </div>
   );

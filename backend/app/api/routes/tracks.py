@@ -6,8 +6,9 @@ from sqlalchemy.orm import Session, joinedload
 from app.api.deps import client_ip, require_user_if_protected
 from app.database import get_db
 from app.services import audit
+from app.services.scan_manager import scan_state
 from app import crud, models
-from app.schemas import MetadataUpdate, TrackRead, TrashItemRead
+from app.schemas import BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackRead, TrashItemRead
 from app.services.metadata import update_track_metadata
 from app.services.text import normalize
 from app.services.trash import move_to_trash, undo_move
@@ -112,6 +113,56 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
     if not db_track or db_track.is_deleted:
         raise HTTPException(status_code=404, detail="Track not found")
     return db_track
+
+
+@router.post("/bulk-metadata", response_model=BulkMetadataResult)
+def bulk_update_metadata(
+    request: Request,
+    body: BulkMetadataUpdate,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(require_user_if_protected),
+):
+    """Aplica os mesmos metadados a várias faixas (até 200 por chamada).
+
+    Cada faixa é gravada de forma independente: uma falha (arquivo sumiu, formato recusou a tag)
+    não desfaz as demais e vem listada em `failed`. Recusado durante um scan.
+    """
+    changes = body.model_dump(exclude_unset=True, exclude={"ids"})
+    if not changes:
+        raise HTTPException(status_code=400, detail="Nenhum campo para atualizar.")
+    if scan_state.snapshot()["state"] == "running":
+        raise HTTPException(status_code=409, detail="Há um scan em andamento. Aguarde terminar.")
+
+    updated = 0
+    failed: List[BulkFailure] = []
+    for track_id in dict.fromkeys(body.ids):  # sem repetidos, mantendo a ordem
+        track = crud.get_track(db, track_id)
+        if not track:
+            failed.append(BulkFailure(id=track_id, error="Faixa não encontrada."))
+            continue
+        title = track.titulo
+        try:
+            update_track_metadata(db, track, changes)
+            updated += 1
+        except FileNotFoundError as e:
+            db.rollback()
+            failed.append(BulkFailure(id=track_id, titulo=title, error=str(e)))
+        except TagWriteError as e:
+            db.rollback()
+            failed.append(BulkFailure(id=track_id, titulo=title, error=str(e)))
+        except Exception as e:  # um arquivo problemático não pode derrubar o lote inteiro
+            db.rollback()
+            failed.append(BulkFailure(id=track_id, titulo=title, error=f"Falha ao gravar: {e}"))
+
+    audit.record(
+        db,
+        "metadata_bulk_updated",
+        username=user.username if user else None,
+        target=f"{updated} faixa(s)",
+        detail={"campos": sorted(changes), "atualizadas": updated, "falhas": len(failed)},
+        ip=client_ip(request),
+    )
+    return BulkMetadataResult(updated=updated, failed=failed)
 
 
 @router.patch("/{track_id}/metadata", response_model=TrackRead)

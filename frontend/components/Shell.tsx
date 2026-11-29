@@ -6,7 +6,7 @@ import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
-import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, setToken, type Track } from "@/lib/api";
+import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Track } from "@/lib/api";
 import Activity from "./Activity";
 import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
@@ -123,6 +123,23 @@ export default function Shell() {
     [bump, updateQueued],
   );
 
+  // Após editar em lote, o que está na fila (título do player, painel da fila) fica desatualizado:
+  // busca de novo só as faixas que estão na fila.
+  const queuedIds = pq.queue;
+  const refreshQueued = useCallback(
+    async (edited: number[]) => {
+      const inQueue = new Set(queuedIds.map((t) => t.id));
+      const ids = edited.filter((id) => inQueue.has(id)).slice(0, 200);
+      if (!ids.length) return;
+      try {
+        (await fetchTracks({ ids, limit: 200 })).items.forEach(updateQueued);
+      } catch {
+        /* só atrasa a atualização visual; a próxima recarga corrige */
+      }
+    },
+    [queuedIds, updateQueued],
+  );
+
   useShortcuts({
     toggle: () => playerRef.current?.toggle(),
     seekBy: (s) => playerRef.current?.seekBy(s),
@@ -222,6 +239,7 @@ export default function Shell() {
             onEnqueue={pq.enqueue}
             onPlayNext={pq.playNext}
             onBulkTrashed={(ids) => pq.removeIds(ids, true)}
+            onBulkEdited={refreshQueued}
             onChanged={bump}
             onNotice={notify}
           />

@@ -19,6 +19,7 @@ const LABELS: Record<string, string> = {
   track_restored: "Restaurada",
   trash_purged: "Excluída definitivamente",
   metadata_updated: "Metadados editados",
+  metadata_bulk_updated: "Metadados editados em lote",
   organize_executed: "Biblioteca organizada",
 };
 

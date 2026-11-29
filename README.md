@@ -44,7 +44,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos, filtros (gênero, ano, formato), ordenação e "Carregar mais".
-  - **Ações em massa** com barra de progresso: mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
+  - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
   - Aba **Atividade** (log de auditoria), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
@@ -189,6 +189,7 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 | `GET` | `/api/duplicates` | Lista grupos de duplicatas pendentes (recomendada + duplicatas) |
 | `POST` | `/api/duplicates/detect` | Reanalisa duplicatas em background, sem reescanear o disco |
 | `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |
+| `POST` | `/api/tracks/bulk-metadata` | Aplica os mesmos metadados (`artista`, `album`, `album_artista`, `genero`, `ano`; `null`/`""` apaga) a até 200 faixas (`ids`). Cada faixa é gravada de forma independente; falhas vêm em `failed`. Recusado durante um scan |
 | `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico (só os campos enviados; `null`/`""` apaga a tag) |
 | `GET` | `/api/suggestions?q=&tipo=` | Sugestões de artistas/álbuns já existentes (`tipo`: `artista`, `album` ou `todos`) |
 | `POST` | `/api/organize?dry_run=` | Organiza arquivos pelo template. `dry_run=true` (padrão) só simula e devolve um `plan_hash`; `dry_run=false` exige esse `plan_hash` e recusa (409) se algo mudou desde a pré-visualização |

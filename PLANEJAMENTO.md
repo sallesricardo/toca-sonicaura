@@ -269,6 +269,6 @@ Ao detectar duas faixas equivalentes:
 
 ### Funcionalidades
 - [x] Fila de reprodução persistente (sobrevive a recarregar a página: fila, faixa atual, posição, aleatório e repetir; abre pausada; faixas que saíram da biblioteca são descartadas).
-- [ ] Edição de metadados em massa (artista, álbum, gênero de várias faixas).
+- [x] Edição de metadados em massa (artista, artista do álbum, álbum, gênero e ano de várias faixas; seleção de todas as faixas do filtro, revisão antes de aplicar, progresso, falhas listadas por faixa).
 - [ ] Trocar/enviar capa de álbum pela interface.
 - [ ] Playlists.

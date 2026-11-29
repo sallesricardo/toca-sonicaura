@@ -154,6 +154,31 @@ class MetadataUpdate(BaseModel):
     ano: Optional[int] = Field(None, ge=1000, le=2200)
 
 
+class BulkMetadataUpdate(BaseModel):
+    """Aplica os mesmos valores a várias faixas. Só campos que fazem sentido em lote
+    (título e nº da faixa são de cada faixa). `null` ou "" apaga a tag."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ids: List[int] = Field(min_length=1, max_length=200)
+    artista: Optional[str] = Field(None, max_length=255)
+    album: Optional[str] = Field(None, max_length=255)
+    album_artista: Optional[str] = Field(None, max_length=255)
+    genero: Optional[str] = Field(None, max_length=100)
+    ano: Optional[int] = Field(None, ge=1000, le=2200)
+
+
+class BulkFailure(BaseModel):
+    id: int
+    titulo: Optional[str] = None
+    error: str
+
+
+class BulkMetadataResult(BaseModel):
+    updated: int
+    failed: List[BulkFailure]
+
+
 class ArtistSuggestion(BaseModel):
     id: int
     nome: str

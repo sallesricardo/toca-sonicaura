@@ -150,3 +150,45 @@ def test_corrupt_file_is_untouched_on_write_failure(music_dir):
     assert os.listdir(music_dir) == ["ruim.mp3"]
     if r.status_code == 422:
         assert open(path, "rb").read() == before
+
+
+def test_bulk_update_writes_all_files_and_reports_failures(music_dir):
+    from app.services.scanner import extract_metadata
+
+    for i, fmt in enumerate(["mp3", "flac", "wav"]):
+        make_audio(f"{music_dir}/f{i}.{fmt}", title=f"T{i}", artist="Velho", album="Disco Velho", genre="Rock")
+    scan(music_dir)
+    tracks = client.get("/api/tracks").json()
+    ids = [t["id"] for t in tracks]
+    # um arquivo some do disco e um id nem existe: só esses falham
+    gone = next(t for t in tracks if t["caminho_arquivo"].endswith("f1.flac"))
+    os.remove(gone["caminho_arquivo"])
+
+    res = client.post(
+        "/api/tracks/bulk-metadata",
+        json={"ids": ids + [999999, ids[0]], "artista": "Beyoncé", "album": "Disco Novo", "ano": 2020, "genero": None},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["updated"] == 2
+    assert {f["id"] for f in body["failed"]} == {gone["id"], 999999}
+
+    for t in client.get("/api/tracks").json():
+        if t["id"] == gone["id"]:
+            assert t["artista_nome"] == "Velho"  # a que falhou não foi alterada no banco
+            continue
+        assert (t["artista_nome"], t["album_titulo"], t["ano"], t["genero"]) == ("Beyoncé", "Disco Novo", 2020, None)
+        m = extract_metadata(t["caminho_arquivo"])  # gravado de verdade no arquivo
+        assert (m["artista"], m["album"], m["ano"]) == ("Beyoncé", "Disco Novo", 2020)
+        assert m["titulo"] in ("T0", "T2")  # o título de cada faixa ficou intacto
+
+    # genero=null apagou a tag; auditoria registrou uma entrada do lote
+    entry = client.get("/api/audit", params={"action": "metadata_bulk_updated"}).json()["items"][0]
+    assert entry["detail"] == {"campos": ["album", "ano", "artista", "genero"], "atualizadas": 2, "falhas": 2}
+
+
+def test_bulk_update_validation(music_dir):
+    assert client.post("/api/tracks/bulk-metadata", json={"ids": [1]}).status_code == 400
+    assert client.post("/api/tracks/bulk-metadata", json={"ids": [], "genero": "x"}).status_code == 422
+    assert client.post("/api/tracks/bulk-metadata", json={"ids": list(range(201)), "genero": "x"}).status_code == 422
+    assert client.post("/api/tracks/bulk-metadata", json={"ids": [1], "titulo": "x"}).status_code == 422  # título não é de lote

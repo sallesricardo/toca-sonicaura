@@ -446,3 +446,30 @@ export function formatSize(bytes: number | null | undefined): string {
     ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+export type BulkMetadataPayload = {
+  artista?: string | null;
+  album?: string | null;
+  album_artista?: string | null;
+  genero?: string | null;
+  ano?: number | null;
+};
+
+export type BulkResult = { updated: number; failed: { id: number; titulo: string | null; error: string }[] };
+
+/** Aplica os mesmos metadados a até 200 faixas (cada uma é gravada no próprio arquivo). */
+export async function bulkUpdateMetadata(ids: number[], changes: BulkMetadataPayload): Promise<BulkResult> {
+  const res = await apiFetch(`/api/tracks/bulk-metadata`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids, ...changes }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    const d = body?.detail;
+    throw new Error(
+      typeof d === "string" ? d : Array.isArray(d) ? "Há valores inválidos no formulário." : `Falha ao salvar (HTTP ${res.status})`,
+    );
+  }
+  return res.json();
+}
