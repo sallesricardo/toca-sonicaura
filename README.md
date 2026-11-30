@@ -50,7 +50,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
   - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
-  - Aba **Admin**, que reúne **Lixeira**, **Organizar** e **Atividade** (log de auditoria), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
+  - Aba **Admin**, que reúne **Lixeira**, **Organizar**, **Atividade** (log de auditoria) e **Usuários** (só administradores: criar, papel, ativar/desativar, redefinir senha, excluir), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
 
 ---
 
@@ -208,6 +208,8 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
 | `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
 | `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
+| `GET` / `POST` | `/api/users` | Só admin: lista e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |
+| `PATCH` / `DELETE` | `/api/users/{id}` | Só admin: muda `role`, `is_active` ou `password`; exclui. Sempre precisa restar um admin ativo |
 | `GET` | `/api/playlists` | Playlists com total de faixas, duração e capa |
 | `POST` | `/api/playlists` | Cria (`nome` único, `descricao`) |
 | `GET` / `PATCH` / `DELETE` | `/api/playlists/{id}` | Abre (faixas em ordem), renomeia ou apaga (as músicas ficam na biblioteca) |

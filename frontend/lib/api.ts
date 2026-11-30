@@ -241,11 +241,14 @@ export async function register(username: string, password: string): Promise<void
   }
 }
 
-export async function fetchMe(): Promise<string | null> {
+export type Me = { username: string; role: "admin" | "user" };
+
+export async function fetchMe(): Promise<Me | null> {
   if (!getToken()) return null;
   const res = await apiFetch(`/api/auth/me`, { cache: "no-store" });
   if (!res.ok) return null;
-  return (await res.json()).username;
+  const body = await res.json();
+  return { username: body.username, role: body.role === "admin" ? "admin" : "user" };
 }
 
 export type JobKind = "scan" | "detect";

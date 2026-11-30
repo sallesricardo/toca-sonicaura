@@ -21,7 +21,20 @@ class UserRead(UserBase):
 
     id: int
     is_active: bool
+    role: str = "user"
     created_at: datetime
+
+
+class AdminUserCreate(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=8, max_length=200)
+    role: str = "user"
+
+
+class AdminUserUpdate(BaseModel):
+    role: Optional[str] = None
+    is_active: Optional[bool] = None
+    password: Optional[str] = Field(None, min_length=8, max_length=200)
 
 
 class Token(BaseModel):

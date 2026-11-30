@@ -7,6 +7,7 @@ from app.schemas import UserCreate, UserRead, Token, UserLogin
 from app.services.auth import hash_password, verify_password, create_access_token
 from app.api.deps import get_current_user, client_ip, registration_open
 from app.services import audit, ratelimit
+from app.services.permissions import ROLE_ADMIN, ROLE_USER, active_admins
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -42,6 +43,8 @@ def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db
         username=username_clean,
         hashed_password=hashed_pw,
         is_active=True,
+        # a primeira conta (enquanto não há administrador ativo) vira administradora
+        role=ROLE_USER if active_admins(db) else ROLE_ADMIN,
     )
     db.add(user)
     db.commit()

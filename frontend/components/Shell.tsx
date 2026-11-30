@@ -6,7 +6,7 @@ import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
-import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Track } from "@/lib/api";
+import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Me, type Track } from "@/lib/api";
 import Admin from "./Admin";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
 import Duplicates from "./Duplicates";
@@ -38,7 +38,11 @@ export default function Shell() {
   const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
   const [plVersion, setPlVersion] = useState(0);
   const bumpPlaylists = useCallback(() => setPlVersion((v) => v + 1), []);
-  const [user, setUser] = useState<string | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const user = me?.username ?? null;
+  const refreshMe = useCallback(() => {
+    fetchMe().then(setMe).catch(() => {});
+  }, []);
   const [loginOpen, setLoginOpen] = useState(false);
   const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ kind, text }), []);
 
@@ -83,21 +87,19 @@ export default function Shell() {
 
   // Usuário logado (token guardado) e pedido de login quando o backend responde 401
   useEffect(() => {
-    fetchMe()
-      .then(setUser)
-      .catch(() => {});
+    refreshMe();
     const onUnauthorized = () => {
-      setUser(null);
+      setMe(null);
       setLoginOpen(true);
       notify("error", "Essa ação exige login. Entre para continuar.");
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, [notify]);
+  }, [notify, refreshMe]);
 
   function logout() {
     setToken(null);
-    setUser(null);
+    setMe(null);
     notify("ok", "Você saiu.");
   }
 
@@ -272,7 +274,16 @@ export default function Shell() {
           />
         </div>
         <div hidden={tab !== "admin"}>
-          <Admin active={tab === "admin"} dataVersion={dataVersion} busy={running} onChanged={bump} onNotice={notify} />
+          <Admin
+            active={tab === "admin"}
+            dataVersion={dataVersion}
+            busy={running}
+            isAdmin={me?.role === "admin"}
+            username={user}
+            onChanged={bump}
+            onNotice={notify}
+            onSelfChanged={refreshMe}
+          />
         </div>
       </main>
 
@@ -297,7 +308,8 @@ export default function Shell() {
           authRequired={health.authRequired}
           onClose={() => setLoginOpen(false)}
           onLoggedIn={(name) => {
-            setUser(name);
+            setMe({ username: name, role: "user" }); // provisório até o perfil chegar
+            refreshMe();
             setLoginOpen(false);
             notify("ok", `Olá, ${name}!`);
             bump();

@@ -5,7 +5,7 @@ import logging
 
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users
 
 from app.services.scan_manager import scan_state
 import app.models  # noqa: F401  garante que os modelos estejam registrados
@@ -21,6 +21,15 @@ async def lifespan(app: FastAPI):
         )
     Base.metadata.create_all(bind=engine)
     scan_state.load_last()
+    from app.database import SessionLocal
+    from app.services.permissions import ensure_admin
+
+    with SessionLocal() as db:
+        promoted = ensure_admin(db)
+    if promoted:
+        logging.getLogger(__name__).warning(
+            "Nenhum administrador ativo: o usuário mais antigo (%s) foi promovido a admin.", promoted
+        )
     yield
     # Finalização / Shutdown
 
@@ -57,6 +66,7 @@ app.include_router(audit.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
 app.include_router(now_playing.router, prefix="/api")
 app.include_router(playlists.router, prefix="/api")
+app.include_router(users.router, prefix="/api")
 
 
 def main():

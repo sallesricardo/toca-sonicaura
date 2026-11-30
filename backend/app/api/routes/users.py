@@ -1,0 +1,124 @@
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from app import models
+from app.api.deps import client_ip, require_permission
+from app.database import get_db
+from app.schemas import AdminUserCreate, AdminUserUpdate, UserRead
+from app.services import audit
+from app.services.auth import hash_password
+from app.services.permissions import ROLES, ROLE_ADMIN, USERS_MANAGE, active_admins
+
+router = APIRouter(prefix="/users", tags=["users"])
+
+LAST_ADMIN = "Deve existir pelo menos um administrador ativo."
+
+
+def _get(db: Session, user_id: int) -> models.User:
+    user = db.get(models.User, user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    return user
+
+
+def _check_role(role: str) -> str:
+    if role not in ROLES:
+        raise HTTPException(status_code=422, detail=f"Papel inválido. Use: {', '.join(ROLES)}.")
+    return role
+
+
+def _is_active_admin(u: models.User) -> bool:
+    return u.is_active and u.role == ROLE_ADMIN
+
+
+@router.get("", response_model=List[UserRead])
+def list_users(
+    db: Session = Depends(get_db),
+    _admin: models.User = Depends(require_permission(USERS_MANAGE)),
+):
+    return db.query(models.User).order_by(models.User.id).all()
+
+
+@router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+def create_user(
+    payload: AdminUserCreate,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_permission(USERS_MANAGE)),
+):
+    username = payload.username.strip()
+    if not username:
+        raise HTTPException(status_code=422, detail="Nome de usuário não pode ser vazio.")
+    role = _check_role(payload.role)
+    if db.query(models.User.id).filter(func.lower(models.User.username) == username.lower()).first():
+        raise HTTPException(status_code=409, detail="Nome de usuário já está em uso.")
+    user = models.User(username=username, hashed_password=hash_password(payload.password), is_active=True, role=role)
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    audit.record(db, "user_created", username=admin.username, target=user.username, detail={"papel": role}, ip=client_ip(request))
+    return user
+
+
+@router.patch("/{user_id}", response_model=UserRead)
+def update_user(
+    user_id: int,
+    payload: AdminUserUpdate,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_permission(USERS_MANAGE)),
+):
+    """Altera papel, situação (ativo/inativo) e/ou redefine a senha. A senha nunca vai para o log."""
+    user = _get(db, user_id)
+    changes: dict = {}
+    was_active_admin = _is_active_admin(user)
+
+    if payload.role is not None and payload.role != user.role:
+        changes["papel"] = f"{user.role} → {_check_role(payload.role)}"
+        user.role = payload.role
+    if payload.is_active is not None and payload.is_active != user.is_active:
+        if user.id == admin.id and not payload.is_active:
+            raise HTTPException(status_code=400, detail="Você não pode desativar a própria conta.")
+        changes["ativo"] = f"{user.is_active} → {payload.is_active}"
+        user.is_active = payload.is_active
+    if was_active_admin and not _is_active_admin(user):
+        other_admins = (
+            db.query(models.User)
+            .filter(models.User.role == ROLE_ADMIN, models.User.is_active == True, models.User.id != user.id)
+            .count()
+        )
+        if other_admins < 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=LAST_ADMIN)
+    if payload.password is not None:
+        user.hashed_password = hash_password(payload.password)
+        changes["senha_redefinida"] = True
+
+    if not changes:
+        return user
+    db.commit()
+    db.refresh(user)
+    audit.record(db, "user_updated", username=admin.username, target=user.username, detail=changes, ip=client_ip(request))
+    return user
+
+
+@router.delete("/{user_id}", status_code=204)
+def delete_user(
+    user_id: int,
+    request: Request,
+    db: Session = Depends(get_db),
+    admin: models.User = Depends(require_permission(USERS_MANAGE)),
+):
+    user = _get(db, user_id)
+    if user.id == admin.id:
+        raise HTTPException(status_code=400, detail="Você não pode excluir a própria conta.")
+    if _is_active_admin(user) and active_admins(db) <= 1:
+        raise HTTPException(status_code=409, detail=LAST_ADMIN)
+    name = user.username
+    db.delete(user)
+    db.commit()
+    audit.record(db, "user_deleted", username=admin.username, target=name, ip=client_ip(request))
+    return Response(status_code=204)

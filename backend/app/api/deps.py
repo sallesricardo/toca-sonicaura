@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.services.auth import decode_access_token
 from app import models
+from app.services.permissions import has_permission
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
@@ -58,6 +59,20 @@ def get_current_user(
         )
 
     return user
+
+
+def require_permission(permission: str):
+    """Dependência: exige login (401) e a permissão indicada (403)."""
+
+    def dep(user: models.User = Depends(get_current_user)) -> models.User:
+        if not has_permission(user, permission):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Você não tem permissão para isso.",
+            )
+        return user
+
+    return dep
 
 
 def get_optional_user(
