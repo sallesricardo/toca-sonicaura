@@ -155,7 +155,7 @@ Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O ban
 # Backend (SQLite temporário; precisa de ffmpeg no sistema)
 cd backend && uv run pytest -q
 # ...contra PostgreSQL (o banco informado é RECRIADO do zero, use um banco descartável):
-TEST_DATABASE_URL=postgresql+psycopg2://user:senha@localhost:5432/teste uv run pytest -q
+TEST_DATABASE_URL=postgresql+psycopg://user:senha@localhost:5432/teste uv run pytest -q
 
 # Frontend
 cd frontend && npm run lint && npx tsc --noEmit
@@ -174,7 +174,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
-| `DATABASE_URL` | `sqlite:///./data/catalog.db` | String de conexão SQLAlchemy. Para PostgreSQL use, por exemplo, `postgresql+psycopg2://usuario:senha@host:5432/banco` e rode `alembic upgrade head` (o driver já vem nas dependências). |
+| `DATABASE_URL` | `sqlite:///./data/catalog.db` | String de conexão SQLAlchemy. Para PostgreSQL use, por exemplo, `postgresql+psycopg://usuario:senha@host:5432/banco` e rode `alembic upgrade head` (o driver, psycopg 3, já vem nas dependências; `postgresql://` e `postgres://` também funcionam e são convertidos para `+psycopg`). |
 | `MUSIC_DIR` | `./musicas` | Diretório raiz da sua biblioteca de músicas. |
 | `TRASH_DIR` | `./trash` | Diretório da lixeira intermediária. |
 | `COVERS_DIR` | `./data/covers` | Diretório de cache para capas extraídas. |

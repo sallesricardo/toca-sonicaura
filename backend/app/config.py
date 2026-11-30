@@ -1,5 +1,6 @@
 from functools import lru_cache
 from typing import Optional
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,6 +11,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
     DATABASE_URL: str = "sqlite:///./data/catalog.db"
+
+    @field_validator("DATABASE_URL")
+    @classmethod
+    def _use_psycopg3(cls, url: str) -> str:
+        """O driver é o psycopg 3: `postgres://`, `postgresql://` e `+psycopg2` (que o SQLAlchemy
+        resolveria para o psycopg2, que não é mais dependência) passam a usar `+psycopg`."""
+        for old in ("postgresql+psycopg2://", "postgresql://", "postgres://"):
+            if url.startswith(old):
+                return "postgresql+psycopg://" + url[len(old):]
+        return url
     MUSIC_DIR: str = "./musicas"
     TRASH_DIR: str = "./trash"
     COVERS_DIR: str = "./data/covers"
