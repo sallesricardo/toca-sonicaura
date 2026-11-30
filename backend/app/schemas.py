@@ -112,6 +112,7 @@ class HealthRead(BaseModel):
     status: str
     service: str
     auth_required: bool = False
+    login_required: bool = False  # a tela de login vem antes de tudo
     registration_open: bool = True
 
 

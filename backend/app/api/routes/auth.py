@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models
 from app.schemas import UserCreate, UserRead, Token, UserLogin
-from app.services.auth import hash_password, verify_password, create_access_token
+from app.services.auth import hash_password, verify_password, create_access_token, create_media_token
 from app.api.deps import get_current_user, client_ip, registration_open
 from app.services import audit, ratelimit
 from app.services.permissions import ROLE_ADMIN, ROLE_USER, active_admins
@@ -96,3 +96,14 @@ def login(request: Request, payload: UserLogin, db: Session = Depends(get_db)):
 def get_current_user_profile(current_user: models.User = Depends(get_current_user)):
     """Retorna os dados do usuário autenticado a partir do token JWT."""
     return current_user
+
+
+@router.get("/media-token")
+def media_token(current_user: models.User = Depends(get_current_user)):
+    """Token de escopo restrito para tocar áudio e mostrar capas (vai em `?token=` nas URLs)."""
+    from app.config import get_settings
+
+    return {
+        "token": create_media_token(current_user.username),
+        "expires_in": get_settings().MEDIA_TOKEN_EXPIRE_MINUTES * 60,
+    }

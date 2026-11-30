@@ -68,6 +68,7 @@ def test_audit_pagination_and_order():
 
 
 def test_protected_mode(monkeypatch):
+    client.post("/api/auth/register", json={"username": f"base_{uuid.uuid4().hex[:6]}", "password": "pw123456"})  # garante que há conta
     s = get_settings()
     monkeypatch.setattr(s, "AUTH_REQUIRED_FOR_CHANGES", True)
     health = client.get("/api/health").json()

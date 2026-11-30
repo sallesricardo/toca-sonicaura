@@ -1,19 +1,14 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed, openAdmin } from "../support";
+import { openAdmin, scanLibrary, seed, signUpViaScreen } from "../support";
 
 test.beforeEach(async () => {
   await seed();
 });
 
-test("cadastro/login pelo diálogo e registro das ações na aba Atividade", async ({ page }) => {
-  await openAndScan(page);
-
-  await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await page.getByRole("button", { name: "Criar conta" }).click();
-  await page.getByLabel("Usuário").fill("tester");
-  await page.getByLabel("Senha").fill("senha12345");
-  await page.getByRole("button", { name: "Cadastrar e entrar" }).click();
-  await expect(page.getByRole("button", { name: /tester · Sair/ })).toBeVisible();
+test("cadastro pela tela de login e registro das ações na aba Atividade", async ({ page }) => {
+  await page.goto("/");
+  await signUpViaScreen(page, "tester", "senha12345");
+  await scanLibrary(page);
 
   // uma ação administrativa já logado: mover uma faixa para a lixeira
   page.once("dialog", (d) => d.accept());
@@ -33,12 +28,12 @@ test("cadastro/login pelo diálogo e registro das ações na aba Atividade", asy
 
 test("senha errada é recusada e fica registrada como login falho", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await page.getByLabel("Usuário").fill("ninguem");
   await page.getByLabel("Senha").fill("errada");
-  await page.getByRole("button", { name: "Entrar", exact: true }).last().click();
+  await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "incorretos" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  // o registro só é visível para quem está logado: cria a conta e confere na Atividade
+  await signUpViaScreen(page);
   await openAdmin(page, "Atividade");
   await expect(page.locator("li").getByText("Login falhou").first()).toBeVisible();
 });

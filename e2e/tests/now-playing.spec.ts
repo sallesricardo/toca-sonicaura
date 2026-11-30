@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed, openAdmin } from "../support";
+import { authenticate, openAndScan, seed, openAdmin } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -12,6 +12,7 @@ test("outro dispositivo vê o que está tocando, e o início da música vai para
 
   // "celular": outro contexto = outro armazenamento = outro dispositivo
   const phoneCtx = await browser.newContext();
+  await authenticate(phoneCtx);
   const phone = await phoneCtx.newPage();
   await phone.goto("/");
   // O estado fica em memória no servidor e sobrevive ao seed: testes anteriores podem ter deixado

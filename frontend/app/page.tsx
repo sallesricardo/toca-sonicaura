@@ -1,5 +1,5 @@
-import Shell from "@/components/Shell";
+import AuthGate from "@/components/AuthGate";
 
 export default function Home() {
-  return <Shell />;
+  return <AuthGate />;
 }

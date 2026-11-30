@@ -14,6 +14,7 @@ def health(db: Session = Depends(get_db)) -> HealthRead:
     return HealthRead(
         status="ok",
         service="toca-sonicaura",
-        auth_required=get_settings().AUTH_REQUIRED_FOR_CHANGES,
+        auth_required=get_settings().protected,
+        login_required=get_settings().AUTH_REQUIRED,
         registration_open=registration_open(db),
     )

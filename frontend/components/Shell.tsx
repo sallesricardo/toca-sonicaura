@@ -23,7 +23,15 @@ import ScanBar from "./ScanBar";
 type Tab = "library" | "playlists" | "duplicates" | "admin";
 type Notice = { kind: "ok" | "error"; text: string };
 
-export default function Shell() {
+type ShellProps = {
+  /** Perfil já conhecido (a porta de entrada o buscou ao entrar) */
+  initialMe?: Me | null;
+  /** Login obrigatório: a porta de entrada cuida de entrar/sair */
+  loginRequired?: boolean;
+  onLogout?: () => void;
+};
+
+export default function Shell({ initialMe = null, loginRequired = false, onLogout }: ShellProps = {}) {
   const [tab, setTab] = useState<Tab>("library");
   const { scan, running, error, showResult, dataVersion, bump, start } = useScan();
   const health = useHealth();
@@ -38,7 +46,7 @@ export default function Shell() {
   const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
   const [plVersion, setPlVersion] = useState(0);
   const bumpPlaylists = useCallback(() => setPlVersion((v) => v + 1), []);
-  const [me, setMe] = useState<Me | null>(null);
+  const [me, setMe] = useState<Me | null>(initialMe);
   const user = me?.username ?? null;
   const refreshMe = useCallback(() => {
     fetchMe().then(setMe).catch(() => {});
@@ -89,18 +97,20 @@ export default function Shell() {
   useEffect(() => {
     refreshMe();
     const onUnauthorized = () => {
+      if (loginRequired) return; // a porta de entrada mostra a tela de login
       setMe(null);
       setLoginOpen(true);
       notify("error", "Essa ação exige login. Entre para continuar.");
     };
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, [notify, refreshMe]);
+  }, [notify, refreshMe, loginRequired]);
 
   function logout() {
     setToken(null);
     setMe(null);
-    notify("ok", "Você saiu.");
+    if (onLogout) onLogout();
+    else notify("ok", "Você saiu.");
   }
 
   async function trashTrack(t: Track) {

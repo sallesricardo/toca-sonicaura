@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../support-api";
-import { openAndScan, seed, openAdmin } from "../support";
+import { openAndScan, seed, openAdmin, authHeaders } from "../support";
 
 test("ações em massa: lixeira e restauração de várias faixas", async ({ page }) => {
   await seed();
@@ -45,10 +45,10 @@ test("editar metadados em massa grava nos arquivos e atualiza a fila", async ({ 
   await expect(dialog.getByText("3 faixa(s) atualizada(s)")).toBeVisible({ timeout: 30_000 });
   await dialog.getByRole("button", { name: "Fechar" }).click();
 
-  const artists: { nome: string; total_faixas: number }[] = await (await request.get(`${API}/api/artists?limit=100`)).json();
+  const artists: { nome: string; total_faixas: number }[] = await (await request.get(`${API}/api/artists?limit=100`, { headers: await authHeaders() })).json();
   expect(artists.find((a) => a.nome === "Os Beatles")?.total_faixas).toBe(3);
   expect(artists.some((a) => a.nome === "The Beatles")).toBe(false);
-  const tracks: { ano: number }[] = await (await request.get(`${API}/api/tracks?q=beatles`)).json();
+  const tracks: { ano: number }[] = await (await request.get(`${API}/api/tracks?q=beatles`, { headers: await authHeaders() })).json();
   expect(new Set(tracks.map((t) => t.ano))).toEqual(new Set([1999]));
   await expect(page.locator("div.border-t").last().getByText("Os Beatles")).toBeVisible(); // player/fila
 });
@@ -66,6 +66,6 @@ test("selecionar todas as faixas do filtro vai além da primeira página", async
   await dialog.getByRole("button", { name: "Revisar" }).click();
   await dialog.getByRole("button", { name: "Aplicar a 116 faixa(s)" }).click();
   await expect(dialog.getByText("116 faixa(s) atualizada(s)")).toBeVisible({ timeout: 90_000 });
-  const stats = await (await request.get(`${API}/api/stats`)).json();
+  const stats = await (await request.get(`${API}/api/stats`, { headers: await authHeaders() })).json();
   expect(stats.generos).toEqual([{ valor: "Teste", total: 116 }]);
 });

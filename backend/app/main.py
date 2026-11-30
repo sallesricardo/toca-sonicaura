@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
+from app.api.deps import require_login_for_all
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
 from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users
@@ -34,6 +35,9 @@ async def lifespan(app: FastAPI):
     # Finalização / Shutdown
 
 
+# Tudo, exceto /api/health e o login/cadastro, passa por aqui (só exige algo com AUTH_REQUIRED; AUTH_REQUIRED_FOR_CHANGES é checado nas rotas que alteram)
+_login = [Depends(require_login_for_all)]
+
 app = FastAPI(
     title="Toca SonicAura",
     version="0.1.0",
@@ -54,19 +58,19 @@ app.add_middleware(
 
 app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
-app.include_router(tracks.router, prefix="/api")
-app.include_router(scan.router, prefix="/api")
-app.include_router(stream.router, prefix="/api")
-app.include_router(duplicates.router, prefix="/api")
-app.include_router(albums.router, prefix="/api")
-app.include_router(suggestions.router, prefix="/api")
-app.include_router(trash.router, prefix="/api")
-app.include_router(organize.router, prefix="/api")
-app.include_router(audit.router, prefix="/api")
-app.include_router(catalog.router, prefix="/api")
-app.include_router(now_playing.router, prefix="/api")
-app.include_router(playlists.router, prefix="/api")
-app.include_router(users.router, prefix="/api")
+app.include_router(tracks.router, prefix="/api", dependencies=_login)
+app.include_router(scan.router, prefix="/api", dependencies=_login)
+app.include_router(stream.router, prefix="/api", dependencies=_login)
+app.include_router(duplicates.router, prefix="/api", dependencies=_login)
+app.include_router(albums.router, prefix="/api", dependencies=_login)
+app.include_router(suggestions.router, prefix="/api", dependencies=_login)
+app.include_router(trash.router, prefix="/api", dependencies=_login)
+app.include_router(organize.router, prefix="/api", dependencies=_login)
+app.include_router(audit.router, prefix="/api", dependencies=_login)
+app.include_router(catalog.router, prefix="/api", dependencies=_login)
+app.include_router(now_playing.router, prefix="/api", dependencies=_login)
+app.include_router(playlists.router, prefix="/api", dependencies=_login)
+app.include_router(users.router, prefix="/api", dependencies=_login)
 
 
 def main():

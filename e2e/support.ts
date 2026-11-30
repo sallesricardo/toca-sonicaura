@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { API, backendDir, backendEnv, python, workDir } from "./env";
 
 /** Espera o backend terminar qualquer scan/detecção em andamento (do teste anterior). */
@@ -31,11 +31,55 @@ export async function seed(many = 0): Promise<void> {
   });
 }
 
-/** Abre o app, escaneia a biblioteca e espera as faixas aparecerem. */
-export async function openAndScan(page: Page, total = 6): Promise<void> {
-  await page.goto("/");
+export const TEST_USER = "tester";
+export const TEST_PASSWORD = "senha12345";
+
+/** Cria a conta de teste (a primeira vira admin; depois do cadastro fechado só faz login) e devolve o token. */
+export async function authToken(username = TEST_USER, password = TEST_PASSWORD): Promise<string> {
+  const json = { "Content-Type": "application/json" };
+  const body = JSON.stringify({ username, password });
+  await fetch(`${API}/api/auth/register`, { method: "POST", headers: json, body }).catch(() => {});
+  const res = await fetch(`${API}/api/auth/login`, { method: "POST", headers: json, body });
+  if (!res.ok) throw new Error(`login de teste falhou (HTTP ${res.status})`);
+  return (await res.json()).access_token;
+}
+
+/** Cabeçalho para chamar a API direto dos testes (a API recusa tudo sem login). */
+export async function authHeaders(): Promise<{ Authorization: string }> {
+  return { Authorization: `Bearer ${await authToken()}` };
+}
+
+/** Deixa a página (ou o contexto) já logada: o app só mostra a tela de login sem token. */
+export async function authenticate(target: Page | BrowserContext, username = TEST_USER): Promise<void> {
+  const token = await authToken(username);
+  const ctx = "context" in target && typeof target.context === "function" ? target.context() : (target as BrowserContext);
+  await ctx.addInitScript((t) => {
+    try {
+      if (!localStorage.getItem("sonicaura:token")) localStorage.setItem("sonicaura:token", t);
+    } catch {}
+  }, token);
+}
+
+/** Clica em "Escanear biblioteca" e espera as faixas aparecerem. */
+export async function scanLibrary(page: Page, total = 6): Promise<void> {
   await page.getByRole("button", { name: "Escanear biblioteca" }).click();
   await expect(page.getByText(`${total} resultado(s)`)).toBeVisible({ timeout: 60_000 });
+}
+
+/** Entra (por token), abre o app, escaneia a biblioteca e espera as faixas aparecerem. */
+export async function openAndScan(page: Page, total = 6): Promise<void> {
+  await authenticate(page);
+  await page.goto("/");
+  await scanLibrary(page, total);
+}
+
+/** Cadastra a primeira conta pela própria tela de login e entra. */
+export async function signUpViaScreen(page: Page, username = TEST_USER, password = TEST_PASSWORD): Promise<void> {
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await page.getByLabel("Usuário").fill(username);
+  await page.getByLabel("Senha").fill(password);
+  await page.getByRole("button", { name: "Cadastrar e entrar" }).click();
+  await expect(page.getByRole("button", { name: new RegExp(`${username} · Sair`) })).toBeVisible();
 }
 
 /** Abre a tela Admin e escolhe a seção (Lixeira, Organizar ou Atividade). */

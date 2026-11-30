@@ -182,7 +182,7 @@ export async function fetchStats(signal?: AbortSignal): Promise<Stats> {
   return res.json();
 }
 
-export type Health = { status: string; auth_required: boolean; registration_open: boolean };
+export type Health = { status: string; auth_required: boolean; login_required: boolean; registration_open: boolean };
 
 export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
   const res = await apiFetch(`/api/health`, { signal, cache: "no-store" });
@@ -341,8 +341,36 @@ export async function fetchSuggestions(
   return res.json();
 }
 
+// <audio> e <img> não enviam o cabeçalho Authorization: com login obrigatório, áudio e capas vão com um
+// token de mídia (escopo restrito, só leitura de áudio/capas) no endereço.
+let mediaToken: string | null = null;
+
+export function setMediaToken(token: string | null): void {
+  mediaToken = token;
+}
+
+function withMedia(url: string): string {
+  return mediaToken ? `${url}?token=${encodeURIComponent(mediaToken)}` : url;
+}
+
+/** Busca um token de mídia novo (vale 24 h). false = não foi possível (sem login, sem backend). */
+export async function refreshMediaToken(): Promise<boolean> {
+  if (!getToken()) {
+    mediaToken = null;
+    return false;
+  }
+  try {
+    const res = await apiFetch(`/api/auth/media-token`, { cache: "no-store" });
+    if (!res.ok) return false;
+    mediaToken = (await res.json()).token;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function coverUrl(albumId: number): string {
-  return `${API_URL}/api/albums/${albumId}/cover`;
+  return withMedia(`${API_URL}/api/albums/${albumId}/cover`);
 }
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
@@ -432,7 +460,7 @@ export function parseServerDate(iso: string): Date {
 }
 
 export function streamUrl(trackId: number): string {
-  return `${API_URL}/api/stream/${trackId}`;
+  return withMedia(`${API_URL}/api/stream/${trackId}`);
 }
 
 export function formatTime(seconds: number | null | undefined): string {

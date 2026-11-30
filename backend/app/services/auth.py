@@ -52,3 +52,14 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
         return payload
     except (jwt.PyJWTError, Exception):
         return None
+
+
+MEDIA_SCOPE = "media"
+
+
+def create_media_token(username: str) -> str:
+    """Token só para ler áudio e capas: vai na URL e não vale para mais nada."""
+    return create_access_token(
+        {"sub": username, "scope": MEDIA_SCOPE},
+        expires_delta=timedelta(minutes=get_settings().MEDIA_TOKEN_EXPIRE_MINUTES),
+    )

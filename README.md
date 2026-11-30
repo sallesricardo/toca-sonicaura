@@ -43,6 +43,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Segurança e Interface
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; seção "Lixeira" da aba Admin.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
+  - **Tela de login antes de tudo**: sem sessão nada do app é montado e a API devolve 401. Sessão expirada ou conta desativada levam de volta ao login.
   - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila.
   - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
@@ -186,9 +187,12 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `TRUSTED_PROXIES` | _(vazio)_ | IPs/CIDRs de proxies reversos confiáveis (ex.: `172.18.0.0/16`). Só deles o `X-Forwarded-For` é usado para o IP do cliente na auditoria e no limite de login. |
 | `FINGERPRINT_WORKERS` | `4` | Threads para calcular fingerprints (a 1ª análise de ~5000 faixas leva alguns minutos; as seguintes reaproveitam o cache). |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Origens permitidas no CORS, separadas por vírgula. |
-| `AUTH_REQUIRED_FOR_CHANGES` | `false` | Se `true`, rotas que alteram dados (scan, editar, lixeira, duplicatas, organizar) e o log de atividade exigem login. Leitura e streaming continuam abertos. |
-| `ALLOW_REGISTRATION` | _(vazio = automático)_ | `true`/`false` força o cadastro aberto/fechado. Automático: aberto, exceto com `AUTH_REQUIRED_FOR_CHANGES=true` e já existindo um usuário (assim ninguém de fora cria conta). |
-| `SECRET_KEY` | _(valor de desenvolvimento)_ | Segredo do JWT. **Obrigatório trocar** com `AUTH_REQUIRED_FOR_CHANGES=true` (a API recusa subir com o padrão). Gere com `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `AUTH_REQUIRED` | `true` | **Login obrigatório para tudo**: sem entrar, o app só mostra a tela de login e a API recusa (401) qualquer chamada, exceto `/api/health`, login e cadastro. Com `false` volta ao modo antigo (login opcional). |
+| `AUTH_REQUIRED_FOR_CHANGES` | `false` | Só vale com `AUTH_REQUIRED=false`: rotas que alteram dados e o log de atividade exigem login; leitura e streaming ficam abertos. |
+| `ALLOW_REGISTRATION` | _(vazio = automático)_ | `true`/`false` força o cadastro aberto/fechado. Automático: com login obrigatório só a **primeira conta** (a do administrador) se cadastra sozinha; as demais são criadas em Admin → Usuários. Sem login obrigatório o cadastro é livre. |
+| `SECRET_KEY` | _(gerada)_ | Segredo do JWT. Sem valor, uma chave aleatória é criada uma vez e guardada em `SECRET_KEY_FILE` (padrão `./data/secret_key`, no volume `data/`): **mantenha esse arquivo** ou os logins caem. Para usar a sua: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
+| `SECRET_KEY_FILE` | `./data/secret_key` | Onde guardar a chave gerada automaticamente. |
+| `MEDIA_TOKEN_EXPIRE_MINUTES` | `1440` | Validade do token de mídia (ver abaixo). |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Falhas de login permitidas por IP+usuário na janela; depois, `429` com `Retry-After`. `0` desliga. |
 
 ---
@@ -208,6 +212,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
 | `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
 | `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
+| `GET` | `/api/auth/media-token` | Token de escopo restrito (só áudio e capas, só GET) para usar em `?token=` nas URLs de `/api/stream/{id}` e `/api/albums/{id}/cover`, já que `<audio>` e `<img>` não enviam o cabeçalho `Authorization`. Não vale para nenhuma outra rota |
 | `GET` / `POST` | `/api/users` | Só admin: lista e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |
 | `PATCH` / `DELETE` | `/api/users/{id}` | Só admin: muda `role`, `is_active` ou `password`; exclui. Sempre precisa restar um admin ativo |
 | `GET` | `/api/playlists` | Playlists com total de faixas, duração e capa |

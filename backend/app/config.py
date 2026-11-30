@@ -1,6 +1,9 @@
+import logging
+import secrets
 from functools import lru_cache
+from pathlib import Path
 from typing import Optional
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -40,25 +43,63 @@ class Settings(BaseSettings):
     # Origens permitidas no CORS, separadas por vírgula
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
-    # Se True, rotas que alteram dados (e o log de atividade) exigem login.
+    # Padrão: TODA a API (listas, streaming, capas, alterações) exige login; só /api/health e o
+    # login/cadastro ficam abertos. Com False, volta ao modo antigo, sem login obrigatório.
+    AUTH_REQUIRED: bool = True
+    # Modo intermediário (só vale com AUTH_REQUIRED=false): só rotas que alteram dados e o log
+    # de atividade exigem login.
     AUTH_REQUIRED_FOR_CHANGES: bool = False
-    # None = automático: aberto, exceto com proteção ligada e já existindo usuários.
+    # None = automático: com login obrigatório só a primeira conta (a do administrador) pode se
+    # cadastrar sozinha, as demais são criadas por um admin; sem login obrigatório o cadastro é livre.
     ALLOW_REGISTRATION: Optional[bool] = None
 
-    # Autenticação JWT
+    @property
+    def protected(self) -> bool:
+        """Há algum nível de login obrigatório."""
+        return self.AUTH_REQUIRED or self.AUTH_REQUIRED_FOR_CHANGES
+
+    # Autenticação JWT. Sem SECRET_KEY própria, uma chave aleatória é gerada uma vez e guardada
+    # em SECRET_KEY_FILE (o valor padrão do código é público e não serve para assinar tokens).
     SECRET_KEY: str = DEFAULT_SECRET_KEY
+    SECRET_KEY_FILE: str = "./data/secret_key"
+    # Vida do token usado só para ler áudio e capas (vai na URL, pois <audio>/<img> não mandam cabeçalho)
+    MEDIA_TOKEN_EXPIRE_MINUTES: int = 60 * 24
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 dias
     # Limite de tentativas de login por IP+usuário na janela (0 desliga)
     LOGIN_MAX_ATTEMPTS: int = 5
     LOGIN_WINDOW_SECONDS: int = 300
 
+    @model_validator(mode="after")
+    def _own_secret_key(self) -> "Settings":
+        if self.SECRET_KEY != DEFAULT_SECRET_KEY:
+            return self
+        path = Path(self.SECRET_KEY_FILE)
+        try:
+            if path.is_file() and path.read_text().strip():
+                self.SECRET_KEY = path.read_text().strip()
+            else:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                key = secrets.token_urlsafe(48)
+                path.write_text(key)
+                try:
+                    path.chmod(0o600)
+                except OSError:
+                    pass
+                self.SECRET_KEY = key
+        except OSError:
+            logging.getLogger(__name__).warning(
+                "Não foi possível ler/gravar %s: defina SECRET_KEY no .env.", path
+            )
+        return self
+
 
 def validate_settings(settings: "Settings") -> None:
     """Recusa configurações inseguras: proteção ligada com o segredo JWT público do código."""
-    if settings.SECRET_KEY == DEFAULT_SECRET_KEY and settings.AUTH_REQUIRED_FOR_CHANGES:
+    if settings.SECRET_KEY == DEFAULT_SECRET_KEY and settings.protected:
         raise RuntimeError(
-            "AUTH_REQUIRED_FOR_CHANGES=true exige trocar SECRET_KEY (o valor padrão é público). "
+            "Com login obrigatório é preciso uma SECRET_KEY própria (o valor padrão é público; "
+            "não consegui gerar uma em SECRET_KEY_FILE). "
             "Gere um com: python -c \"import secrets; print(secrets.token_urlsafe(48))\""
         )
 

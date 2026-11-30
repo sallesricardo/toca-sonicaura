@@ -39,11 +39,23 @@ def test_stream_refuses_non_audio_files():
         assert r.status_code == 404 and "PRIVADO" not in r.text
 
 
-def test_default_secret_key_rejected_when_protection_on():
-    validate_settings(Settings(SECRET_KEY=DEFAULT_SECRET_KEY, AUTH_REQUIRED_FOR_CHANGES=False))  # ok
+def test_default_secret_key_rejected_when_protection_on(tmp_path):
+    # sem como gravar a chave gerada, o segredo continua o padrão (público)
+    stuck = {"SECRET_KEY": DEFAULT_SECRET_KEY, "SECRET_KEY_FILE": "/proc/inexistente/secret_key"}
+    validate_settings(Settings(**stuck, AUTH_REQUIRED=False, AUTH_REQUIRED_FOR_CHANGES=False))  # ok: sem proteção
     validate_settings(Settings(SECRET_KEY="uma-chave-longa-e-propria", AUTH_REQUIRED_FOR_CHANGES=True))  # ok
     with pytest.raises(RuntimeError, match="SECRET_KEY"):
-        validate_settings(Settings(SECRET_KEY=DEFAULT_SECRET_KEY, AUTH_REQUIRED_FOR_CHANGES=True))
+        validate_settings(Settings(**stuck, AUTH_REQUIRED=True))
+    with pytest.raises(RuntimeError, match="SECRET_KEY"):
+        validate_settings(Settings(**stuck, AUTH_REQUIRED=False, AUTH_REQUIRED_FOR_CHANGES=True))
+
+
+def test_secret_key_is_generated_once_and_reused(tmp_path):
+    f = tmp_path / "sub" / "secret_key"
+    first = Settings(SECRET_KEY=DEFAULT_SECRET_KEY, SECRET_KEY_FILE=str(f)).SECRET_KEY
+    assert first != DEFAULT_SECRET_KEY and len(first) >= 40 and f.read_text() == first
+    assert Settings(SECRET_KEY=DEFAULT_SECRET_KEY, SECRET_KEY_FILE=str(f)).SECRET_KEY == first
+    assert Settings(SECRET_KEY="minha", SECRET_KEY_FILE=str(f)).SECRET_KEY == "minha"  # a do .env vence
 
 
 def test_login_rate_limit_blocks_and_success_resets(monkeypatch):

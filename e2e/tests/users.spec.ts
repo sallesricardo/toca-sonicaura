@@ -1,26 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { openAdmin, seed } from "../support";
+import { openAdmin, seed, signUpViaScreen } from "../support";
 
 test.beforeEach(async () => {
   await seed();
 });
 
-async function signUp(page: import("@playwright/test").Page, name: string) {
-  await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await page.getByRole("button", { name: "Criar conta" }).click();
-  await page.getByLabel("Usuário").fill(name);
-  await page.getByLabel("Senha").fill("senha12345");
-  await page.getByRole("button", { name: "Cadastrar e entrar" }).click();
-  await expect(page.getByRole("button", { name: new RegExp(`${name} · Sair`) })).toBeVisible();
-}
-
 test("administração de usuários: a primeira conta é admin e gerencia as demais", async ({ page }) => {
   await page.goto("/");
-  // sem login não há seção de usuários
-  await page.getByRole("button", { name: "Admin", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Administração" }).getByRole("button", { name: "Usuários" })).toHaveCount(0);
-
-  await signUp(page, "chefe");
+  await signUpViaScreen(page, "chefe");
   await openAdmin(page, "Usuários");
   const list = page.getByRole("list", { name: "Usuários" });
   await expect(list).toContainText("chefe");

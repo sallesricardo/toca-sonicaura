@@ -1,4 +1,5 @@
 import ipaddress
+import re
 from typing import Generator, Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
@@ -6,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
-from app.services.auth import decode_access_token
+from app.services.auth import MEDIA_SCOPE, decode_access_token
 from app import models
 from app.services.permissions import has_permission
 
@@ -33,6 +34,13 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido ou expirado.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if payload.get("scope") == MEDIA_SCOPE:  # o token de mídia só abre áudio e capas, via URL
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido para esta ação.",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -75,21 +83,57 @@ def require_permission(permission: str):
     return dep
 
 
+_MEDIA_PATH = re.compile(r"^/api/(stream/\d+|albums/\d+/cover)$")
+
+
+def _media_user(request: Request, db: Session) -> Optional[models.User]:
+    """<audio> e <img> não mandam cabeçalho: nas rotas de áudio e capa (GET) aceita ?token= com um
+    token de mídia (escopo restrito). Qualquer outra combinação não vale."""
+    token = request.query_params.get("token")
+    if not token or request.method != "GET" or not _MEDIA_PATH.match(request.url.path):
+        return None
+    payload = decode_access_token(token)
+    if not payload or payload.get("scope") != MEDIA_SCOPE:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Token inválido ou expirado.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    user = db.query(models.User).filter(models.User.username == payload.get("sub")).first()
+    if user is None or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuário indisponível.")
+    return user
+
+
 def get_optional_user(
+    request: Request,
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> Optional[models.User]:
     """Usuário do token, ou None sem token. Token inválido continua sendo 401."""
     if not token:
-        return None
+        return _media_user(request, db)
     return get_current_user(token=token, db=db)
+
+
+def require_login_for_all(
+    user: Optional[models.User] = Depends(get_optional_user),
+) -> Optional[models.User]:
+    """Dependência global: com AUTH_REQUIRED (padrão) nada funciona sem login."""
+    if get_settings().AUTH_REQUIRED and user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Faça login para continuar.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return user
 
 
 def require_user_if_protected(
     user: Optional[models.User] = Depends(get_optional_user),
 ) -> Optional[models.User]:
-    """Exige login só quando AUTH_REQUIRED_FOR_CHANGES está ligado."""
-    if get_settings().AUTH_REQUIRED_FOR_CHANGES and user is None:
+    """Exige login quando há proteção ligada (AUTH_REQUIRED, ou AUTH_REQUIRED_FOR_CHANGES)."""
+    if get_settings().protected and user is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Faça login para executar esta ação.",
@@ -131,6 +175,6 @@ def registration_open(db: Session) -> bool:
     s = get_settings()
     if s.ALLOW_REGISTRATION is not None:
         return s.ALLOW_REGISTRATION
-    if not s.AUTH_REQUIRED_FOR_CHANGES:
+    if not s.protected:
         return True
     return db.query(models.User.id).first() is None

@@ -252,7 +252,8 @@ Ao detectar duas faixas equivalentes:
 ### Segurança
 - [x] Remover `POST /api/tracks` e o `PATCH /api/tracks/{id}` legados (aceitavam `caminho_arquivo` arbitrário e ficavam abertos mesmo com login obrigatório).
 - [x] Streaming só entrega arquivos de áudio (defesa em profundidade contra leitura de arquivos arbitrários).
-- [x] Recusar a subida com `AUTH_REQUIRED_FOR_CHANGES=true` e `SECRET_KEY` padrão; aviso no log quando o padrão está em uso.
+- [x] Recusar a subida com login obrigatório e `SECRET_KEY` padrão. Agora, sem `SECRET_KEY`, o app gera uma chave aleatória e a guarda em `data/secret_key` (o valor público do código nunca assina tokens).
+- [x] **Login obrigatório para tudo** (`AUTH_REQUIRED`, padrão): tela de login antes do app (`AuthGate`), dependência global que dá 401 em toda rota exceto `/api/health`, login e cadastro; cadastro automático só para a primeira conta (admin). Áudio e capas usam um *token de mídia* (escopo restrito, 24 h, renovado a cada hora) em `?token=`, porque `<audio>`/`<img>` não enviam cabeçalho; o token de acesso nunca vai na URL. Limitação conhecida: o token de mídia aparece em logs de acesso/histórico (vale só para ler áudio/capas) e a sessão (7 dias) não é revogada ao trocar a senha.
 - [x] Limite de tentativas de login por IP+usuário (`LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS`), com `429` e registro `login_blocked` na auditoria.
 - [x] Restringir o `music_dir` aceito em `POST /api/scan` a `MUSIC_DIR` e subpastas (resolve `..` e links simbólicos; `ALLOW_SCAN_OUTSIDE_MUSIC_DIR=true` libera).
 - [x] Ler o IP real atrás de proxy reverso: `TRUSTED_PROXIES` (o `X-Forwarded-For` só é aceito de proxies listados, sem permitir forjar o IP).

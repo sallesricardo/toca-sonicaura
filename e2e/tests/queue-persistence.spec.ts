@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../support-api";
-import { openAndScan, seed } from "../support";
+import { openAndScan, seed, authHeaders } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -43,7 +43,7 @@ test("a fila volta pausada, na posição certa, e descarta faixas que saíram da
   // a faixa atual vai para a lixeira por fora do app: ao reabrir, a fila descarta e segue adiante
   await page.getByRole("button", { name: "Pausar" }).click();
   const current = saved.ids[saved.index];
-  expect((await request.delete(`${API}/api/tracks/${current}`)).ok()).toBe(true);
+  expect((await request.delete(`${API}/api/tracks/${current}`, { headers: await authHeaders() })).ok()).toBe(true);
   await page.reload();
   await expect(page.getByRole("button", { name: "Fila de reprodução" })).toContainText("5");
   await expect(page.getByRole("button", { name: "Tocar", exact: true })).toBeVisible();

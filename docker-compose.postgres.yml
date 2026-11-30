@@ -18,18 +18,33 @@ services:
   backend:
     build: ./backend
     ports:
-      - "8009:8000"
+      - "${API_PORT:-8000}:8000"
     environment:
       DATABASE_URL: ${DB_URL:-postgresql+psycopg://${TOCA_USER:-tocauser}:${TOCA_PASS:-tocapass}@db:5432/${TOCA_DB:-tocadb}}
       MUSIC_DIR: /app/musicas
       TRASH_DIR: /app/trash
       COVERS_DIR: /app/data/covers
+      PORT: 8000
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      ENABLE_FINGERPRINT: true
+      ORGANIZE_TEMPLATE: '{Artista}/{Álbum}/{Número} - {Título}.{ext}'
+      ALLOW_SCAN_OUTSIDE_MUSIC_DIR: false
+      TRUSTED_PROXIES: ''
+      FINGERPRINT_WORKERS: 4
+      AUTH_REQUIRED: true
+      AUTH_REQUIRED_FOR_CHANGES: false
+      ALLOW_REGISTRATION: true
+      SECRET_KEY: ${SECRET_KEY:-change-for-a-secure-secret-key}
+      SECRET_KEY_FILE: /app/secret_key
+      MEDIA_TOKEN_EXPIRE_MINUTES: 1440
+      LOGIN_MAX_ATTEMPTS: 5
+      LOGIN_WINDOW_SECONDS: 300
     volumes:
       # Sua biblioteca de músicas (altere o caminho da esquerda)
       - ${MUSIC_HOST_DIR:-./musicas}:/app/musicas
       - ./data/backend:/app/data
       - ./data/trash:/app/trash
+      - ./data/secret_key:/app/secret_key
 
   frontend:
     build:

@@ -22,6 +22,7 @@ export const backendEnv: Record<string, string> = {
   TRASH_DIR: path.join(work, "trash"),
   COVERS_DIR: path.join(work, "covers"),
   ENABLE_FINGERPRINT: "false",
+  SECRET_KEY_FILE: path.join(work, "secret_key"),
   CORS_ORIGINS: WEB,
   PORT: String(BACKEND_PORT),
 };
