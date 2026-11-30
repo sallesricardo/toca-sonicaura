@@ -5,6 +5,7 @@ import { coverUrl, formatTime, streamUrl, type Track } from "@/lib/api";
 import type { RepeatMode } from "@/lib/usePlayerQueue";
 import { sendNowPlaying, uid } from "@/lib/nowPlaying";
 import Cover from "./Cover";
+import FavoriteButton from "./FavoriteButton";
 
 /** Controles expostos ao Shell (atalhos de teclado). */
 export type PlayerHandle = {
@@ -31,6 +32,10 @@ type Props = {
   repeat: RepeatMode;
   queueCount: number;
   queueOpen: boolean;
+  isFavorite: boolean;
+  /** false = sem login: não há favoritas */
+  canFavorite: boolean;
+  onToggleFavorite: () => void;
   onPrev: () => void;
   onNext: () => void;
   /** Avança sozinho; devolve a faixa que passa a tocar (ou null no fim da fila) */
@@ -54,6 +59,9 @@ export default function Player({
   repeat,
   queueCount,
   queueOpen,
+  isFavorite,
+  canFavorite,
+  onToggleFavorite,
   onPrev,
   onNext,
   onEnded,
@@ -298,6 +306,7 @@ export default function Player({
                   {error ?? track.artista_nome ?? "Artista Desconhecido"}
                 </p>
               </div>
+              {canFavorite && <FavoriteButton active={isFavorite} title={track.titulo} onToggle={onToggleFavorite} className="shrink-0" />}
             </>
           ) : (
             <p className="text-sm text-zinc-500">Nada tocando</p>

@@ -118,6 +118,7 @@ def delete_user(
     if _is_active_admin(user) and active_admins(db) <= 1:
         raise HTTPException(status_code=409, detail=LAST_ADMIN)
     name = user.username
+    db.query(models.Favorite).filter(models.Favorite.user_id == user.id).delete()
     db.delete(user)
     db.commit()
     audit.record(db, "user_deleted", username=admin.username, target=name, ip=client_ip(request))

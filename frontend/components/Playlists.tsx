@@ -14,6 +14,7 @@ import {
   type PlaylistSummary,
 } from "@/lib/playlists";
 import Cover from "./Cover";
+import FavoriteButton from "./FavoriteButton";
 
 type Props = {
   /** Muda quando algo fora desta aba alterou playlists ou faixas (adicionar, scan, lixeira…) */
@@ -23,6 +24,8 @@ type Props = {
   playing: boolean;
   onPlay: (track: Track, queue: Track[]) => void;
   onEnqueue: (tracks: Track[]) => void;
+  favorites: Set<number> | null;
+  onToggleFavorite: (trackId: number) => void;
   onNotice: (kind: "ok" | "error", text: string) => void;
   onChanged: () => void;
 };
@@ -35,7 +38,7 @@ function duration(seconds: number): string {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 }
 
-export default function Playlists({ version, active, currentId, playing, onPlay, onEnqueue, onNotice, onChanged }: Props) {
+export default function Playlists({ version, active, currentId, playing, onPlay, onEnqueue, favorites, onToggleFavorite, onNotice, onChanged }: Props) {
   const [lists, setLists] = useState<PlaylistSummary[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
@@ -202,6 +205,7 @@ export default function Playlists({ version, active, currentId, playing, onPlay,
                     </span>
                     <span className="text-xs tabular-nums text-zinc-500">{formatTime(t.duracao_segundos)}</span>
                   </button>
+                  {favorites && <FavoriteButton active={favorites.has(t.id)} title={t.titulo} onToggle={() => onToggleFavorite(t.id)} />}
                   <button disabled={i === 0} onClick={() => move(i, -1)} aria-label={`Mover ${t.titulo} para cima`} className={iconBtn}>▲</button>
                   <button disabled={i === detail.itens.length - 1} onClick={() => move(i, 1)} aria-label={`Mover ${t.titulo} para baixo`} className={iconBtn}>▼</button>
                   <button onClick={() => void mutate(() => removeFromPlaylist(detail.id, it.entry_id))} aria-label={`Remover ${t.titulo} da playlist`} className={`${iconBtn} mr-1 hover:text-red-300`}>✕</button>

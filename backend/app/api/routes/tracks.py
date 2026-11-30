@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
-from app.api.deps import client_ip, require_user_if_protected
+from app.api.deps import client_ip, get_optional_user, require_user_if_protected
 from app.database import get_db
 from app.services import audit
 from app.services.scan_manager import scan_state
@@ -48,8 +48,10 @@ def list_tracks(
     genero: Optional[str] = Query(None, description="Gênero exato (sem diferenciar maiúsculas)"),
     ano: Optional[int] = Query(None),
     formato: Optional[str] = Query(None, description="mp3, flac, ..."),
+    favoritas: bool = Query(False, description="Só as favoritas de quem está logado"),
     sort: str = Query("artista", pattern="^(artista|titulo|album|ano|duracao|adicionada)$"),
     order: str = Query("asc", pattern="^(asc|desc)$"),
+    user: Optional[models.User] = Depends(get_optional_user),
 ):
     """Lista faixas. O total (com filtros, sem paginação) vem no header `X-Total-Count`."""
     query = (
@@ -79,6 +81,12 @@ def list_tracks(
         query = query.filter(models.Track.ano == ano)
     if formato:
         query = query.filter(func.lower(models.Track.formato) == formato.strip().lower().lstrip("."))
+    if favoritas:
+        if user is None:
+            raise HTTPException(status_code=401, detail="Entre para ver suas favoritas.")
+        query = query.filter(
+            models.Track.id.in_(db.query(models.Favorite.track_id).filter(models.Favorite.user_id == user.id))
+        )
     termo = normalize(q) if q else ""
     if termo:
         # `busca` já guarda título+artista+álbum sem acentos/maiúsculas: é só um LIKE no banco

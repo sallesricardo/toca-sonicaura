@@ -11,6 +11,7 @@ const KEYS: [string, string][] = [
   ["S", "Aleatório"],
   ["R", "Repetir (desligado → fila → uma)"],
   ["Q", "Abrir / fechar a fila"],
+  ["F", "Favoritar / desfavoritar a faixa atual"],
   ["/", "Ir para a busca"],
   ["?", "Esta ajuda"],
 ];

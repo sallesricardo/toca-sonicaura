@@ -12,6 +12,7 @@ export type ShortcutHandlers = {
   shuffle: () => void;
   repeat: () => void;
   queue: () => void;
+  favorite: () => void;
   focusSearch: () => void;
   help: () => void;
 };
@@ -71,6 +72,7 @@ export function useShortcuts(handlers: ShortcutHandlers) {
         case "s": h.shuffle(); break;
         case "r": h.repeat(); break;
         case "q": h.queue(); break;
+        case "f": h.favorite(); break;
         case "/": e.preventDefault(); h.focusSearch(); break;
         case "?": h.help(); break;
       }

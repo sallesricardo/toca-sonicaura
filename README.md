@@ -44,6 +44,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; seção "Lixeira" da aba Admin.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - **Tela de login antes de tudo**: sem sessão nada do app é montado e a API devolve 401. Sessão expirada ou conta desativada levam de volta ao login.
+  - **Favoritas**: coração em cada faixa, no player e nas playlists, atalho **F**, e o filtro "♥ Favoritas" na biblioteca. Cada usuário tem as suas (`?favoritas=true` em `GET /api/tracks`).
   - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila.
   - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
@@ -213,6 +214,8 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
 | `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
 | `GET` | `/api/auth/media-token` | Token de escopo restrito (só áudio e capas, só GET) para usar em `?token=` nas URLs de `/api/stream/{id}` e `/api/albums/{id}/cover`, já que `<audio>` e `<img>` não enviam o cabeçalho `Authorization`. Não vale para nenhuma outra rota |
+| `GET` | `/api/favorites/ids` | Ids das favoritas de quem está logado (cada usuário tem as suas) |
+| `PUT` / `DELETE` | `/api/favorites/{track_id}` | Marca / desmarca como favorita (repetir não faz mal) |
 | `GET` / `POST` | `/api/users` | Só admin: lista e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |
 | `PATCH` / `DELETE` | `/api/users/{id}` | Só admin: muda `role`, `is_active` ou `password`; exclui. Sempre precisa restar um admin ativo |
 | `GET` | `/api/playlists` | Playlists com total de faixas, duração e capa |

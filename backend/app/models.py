@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -244,3 +245,17 @@ class PlaylistTrack(Base):
 
     playlist: Mapped["Playlist"] = relationship(back_populates="entries")
     track: Mapped["Track"] = relationship()
+
+
+class Favorite(Base):
+    """Faixa favorita de um usuário (cada pessoa tem as suas)."""
+
+    __tablename__ = "favorites"
+    __table_args__ = (UniqueConstraint("user_id", "track_id", name="uq_favorites_user_track"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id"), index=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

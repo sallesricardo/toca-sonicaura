@@ -9,6 +9,7 @@ import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Me, type Track } from "@/lib/api";
 import Admin from "./Admin";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
+import { fetchFavoriteIds, setFavorite } from "@/lib/favorites";
 import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
 import HelpDialog from "./HelpDialog";
@@ -45,6 +46,9 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   const [notice, setNotice] = useState<Notice | null>(null);
   const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
   const [plVersion, setPlVersion] = useState(0);
+  // Favoritas de quem está logado (só ids; as listas do servidor aplicam o filtro)
+  const [favIds, setFavIds] = useState<Set<number>>(new Set());
+  const [favVersion, setFavVersion] = useState(0); // muda quando uma favorita foi gravada: a lista filtrada recarrega
   const bumpPlaylists = useCallback(() => setPlVersion((v) => v + 1), []);
   const [me, setMe] = useState<Me | null>(initialMe);
   const user = me?.username ?? null;
@@ -106,6 +110,37 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [notify, refreshMe, loginRequired]);
 
+  const username = me?.username;
+  useEffect(() => {
+    if (!username) return;
+    const c = new AbortController();
+    fetchFavoriteIds(c.signal)
+      .then((ids) => setFavIds(new Set(ids)))
+      .catch(() => {});
+    return () => c.abort();
+  }, [username, dataVersion]);
+  const favorites = me ? favIds : null; // null = recurso indisponível (sem login)
+
+  async function toggleFavorite(trackId: number) {
+    if (!me) return;
+    const on = !favIds.has(trackId);
+    const apply = (value: boolean) =>
+      setFavIds((cur) => {
+        const next = new Set(cur);
+        if (value) next.add(trackId);
+        else next.delete(trackId);
+        return next;
+      });
+    apply(on); // otimista
+    try {
+      await setFavorite(trackId, on);
+      setFavVersion((v) => v + 1);
+    } catch (e) {
+      apply(!on);
+      notify("error", e instanceof Error ? e.message : "Não foi possível alterar a favorita.");
+    }
+  }
+
   function logout() {
     setToken(null);
     setMe(null);
@@ -166,6 +201,9 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     shuffle: pq.toggleShuffle,
     repeat: pq.cycleRepeat,
     queue: () => setQueueOpen((o) => !o),
+    favorite: () => {
+      if (pq.current) void toggleFavorite(pq.current.id);
+    },
     focusSearch: () => {
       setTab("library");
       // a aba ainda está "hidden" neste instante: espera o React exibi-la
@@ -254,6 +292,9 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             onEnqueue={pq.enqueue}
             onPlayNext={pq.playNext}
             onAddToPlaylist={setAddingTracks}
+            favorites={favorites}
+            favoritesVersion={favVersion}
+            onToggleFavorite={toggleFavorite}
             onBulkTrashed={(ids) => pq.removeIds(ids, true)}
             onBulkEdited={refreshQueued}
             onChanged={bump}
@@ -268,6 +309,8 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             playing={playing}
             onPlay={pq.play}
             onEnqueue={pq.enqueue}
+            favorites={favorites}
+            onToggleFavorite={toggleFavorite}
             onNotice={notify}
             onChanged={bumpPlaylists}
           />
@@ -363,6 +406,9 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         repeat={pq.repeat}
         queueCount={pq.queue.length}
         queueOpen={queueOpen}
+        isFavorite={!!pq.current && !!favorites?.has(pq.current.id)}
+        canFavorite={favorites !== null}
+        onToggleFavorite={() => pq.current && void toggleFavorite(pq.current.id)}
         onPrev={pq.prev}
         onNext={() => pq.next()}
         onEnded={() => pq.next(true)}

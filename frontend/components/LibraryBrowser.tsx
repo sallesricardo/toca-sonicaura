@@ -16,6 +16,7 @@ import {
   type TrackQuery,
 } from "@/lib/api";
 import BulkEditDialog from "./BulkEditDialog";
+import FavoriteButton from "./FavoriteButton";
 import Cover from "./Cover";
 
 const PAGE = 100;
@@ -26,8 +27,9 @@ type Filters = {
   genero: string;
   ano: string;
   formato: string;
+  favoritas: boolean;
 };
-const NO_FILTERS: Filters = { artist: null, album: null, genero: "", ano: "", formato: "" };
+const NO_FILTERS: Filters = { artist: null, album: null, genero: "", ano: "", formato: "", favoritas: false };
 
 type Props = {
   dataVersion: number;
@@ -40,6 +42,11 @@ type Props = {
   onEnqueue: (tracks: Track[]) => void;
   onPlayNext: (tracks: Track[]) => void;
   onAddToPlaylist: (tracks: Track[]) => void;
+  /** null = sem login (sem favoritas) */
+  favorites: Set<number> | null;
+  /** muda quando uma favorita é gravada, para recarregar a lista filtrada */
+  favoritesVersion: number;
+  onToggleFavorite: (trackId: number) => void;
   onBulkTrashed: (ids: number[]) => void;
   /** Faixas cujos metadados foram alterados em lote (para atualizar a fila) */
   onBulkEdited: (ids: number[]) => void;
@@ -151,6 +158,7 @@ export default function LibraryBrowser(p: Props) {
     genero: f.genero || undefined,
     ano: f.ano ? Number(f.ano) : undefined,
     formato: f.formato || undefined,
+    favoritas: f.favoritas || undefined,
     sort: trackSort,
     order,
     skip,
@@ -158,8 +166,8 @@ export default function LibraryBrowser(p: Props) {
   });
   const tracks = usePaged<Track>(
     view === "tracks",
-    JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, trackSort, order]),
-    dataVersion,
+    JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, f.favoritas, trackSort, order]),
+    dataVersion + (f.favoritas ? p.favoritesVersion : 0),
     delay,
     (skip, limit, signal) => fetchTracks(trackQuery(skip, limit), signal),
   );
@@ -180,7 +188,7 @@ export default function LibraryBrowser(p: Props) {
   );
 
   const cur = view === "tracks" ? tracks : view === "artists" ? artists : albums;
-  const hasFilters = !!(f.artist || f.album || f.genero || f.ano || f.formato);
+  const hasFilters = !!(f.artist || f.album || f.genero || f.ano || f.formato || f.favoritas);
 
   function exitSelect() {
     setSelectMode(false);
@@ -336,6 +344,15 @@ export default function LibraryBrowser(p: Props) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {view === "tracks" && (
           <>
+            {p.favorites && (
+              <button
+                onClick={() => setFilters({ ...f, favoritas: !f.favoritas })}
+                aria-pressed={f.favoritas}
+                className={`${control} ${f.favoritas ? "border-rose-400/60 text-rose-300" : ""}`}
+              >
+                ♥ Favoritas
+              </button>
+            )}
             <select aria-label="Gênero" value={f.genero} onChange={(e) => setFilters({ ...f, genero: e.target.value })} className={control}>
               <option value="">Gênero</option>
               {stats?.generos.map((g) => <option key={g.valor} value={g.valor}>{g.valor} ({g.total})</option>)}
@@ -493,6 +510,7 @@ export default function LibraryBrowser(p: Props) {
                 </button>
                 {!selectMode && (
                   <>
+                    {p.favorites && <FavoriteButton active={p.favorites.has(t.id)} title={t.titulo} onToggle={() => p.onToggleFavorite(t.id)} />}
                     <button onClick={() => p.onEnqueue([t])} aria-label={`Adicionar ${t.titulo} à fila`} title="Adicionar à fila" className={iconBtn}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-4v-2h-2v2h-2v2h2v2h2v-2h2v-2z" /></svg>
                     </button>

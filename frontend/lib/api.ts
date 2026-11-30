@@ -91,6 +91,8 @@ export type TrackQuery = {
   genero?: string;
   ano?: number;
   formato?: string;
+  /** só as favoritas de quem está logado */
+  favoritas?: boolean;
   sort?: "artista" | "titulo" | "album" | "ano" | "duracao" | "adicionada";
   order?: "asc" | "desc";
   skip?: number;
@@ -105,6 +107,7 @@ export async function fetchTracks(opts: TrackQuery, signal?: AbortSignal): Promi
   if (opts.artistaId != null) params.set("artista_id", String(opts.artistaId));
   if (opts.albumId != null) params.set("album_id", String(opts.albumId));
   if (opts.ids) params.set("ids", opts.ids.join(","));
+  if (opts.favoritas) params.set("favoritas", "true");
   if (opts.genero) params.set("genero", opts.genero);
   if (opts.ano != null) params.set("ano", String(opts.ano));
   if (opts.formato) params.set("formato", opts.formato);

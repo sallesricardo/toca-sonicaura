@@ -35,7 +35,7 @@ def clean_db():
 
     db = SessionLocal()
     try:
-        for model in (models.PlaylistTrack, models.Playlist, models.TrashedItem, models.Track, models.Album, models.Artist):
+        for model in (models.Favorite, models.PlaylistTrack, models.Playlist, models.TrashedItem, models.Track, models.Album, models.Artist):
             db.query(model).delete()
         db.commit()
     finally:
