@@ -37,3 +37,9 @@ export async function openAndScan(page: Page, total = 6): Promise<void> {
   await page.getByRole("button", { name: "Escanear biblioteca" }).click();
   await expect(page.getByText(`${total} resultado(s)`)).toBeVisible({ timeout: 60_000 });
 }
+
+/** Abre a tela Admin e escolhe a seção (Lixeira, Organizar ou Atividade). */
+export async function openAdmin(page: Page, section: "Lixeira" | "Organizar" | "Atividade"): Promise<void> {
+  await page.getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("navigation", { name: "Administração" }).getByRole("button", { name: section }).click();
+}

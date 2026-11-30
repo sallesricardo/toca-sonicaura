@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed } from "../support";
+import { openAndScan, seed, openAdmin } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -73,7 +73,7 @@ test("playlists: criar, adicionar, reordenar, tocar, renomear, salvar a fila e a
   await expect(page.getByText("6 resultado(s)")).toBeVisible();
 
   // tudo ficou registrado na atividade
-  await page.getByRole("button", { name: "Atividade" }).click();
+  await openAdmin(page, "Atividade");
   const rows = page.locator("li"); // o filtro da aba também lista esses nomes em <option>
   await expect(rows.getByText("Playlist criada").first()).toBeVisible();
   await expect(rows.getByText("Faixas adicionadas à playlist").first()).toBeVisible();

@@ -38,10 +38,10 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Metadados e Organização
 - [x] Edição de metadados com gravação física nos arquivos de áudio (MP3, FLAC, M4A, OGG e WAV com ID3), pela interface ou por `PATCH /api/tracks/{id}/metadata`.
 - [x] Sugestão de autocompletar para artistas e álbuns existentes (`GET /api/suggestions`, sem acentos e tolerante a erros de digitação).
-- [x] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run` + `plan_hash`); aba "Organizar" no frontend.
+- [x] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run` + `plan_hash`); seção "Organizar" da aba Admin.
 
 ### Segurança e Interface
-- [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; aba "Lixeira" no frontend.
+- [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; seção "Lixeira" da aba Admin.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila.
   - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
@@ -50,7 +50,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
   - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
-  - Aba **Atividade** (log de auditoria), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
+  - Aba **Admin**, que reúne **Lixeira**, **Organizar** e **Atividade** (log de auditoria), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
 
 ---
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed } from "../support";
+import { openAndScan, seed, openAdmin } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -20,7 +20,7 @@ test("cadastro/login pelo diálogo e registro das ações na aba Atividade", asy
   await page.getByRole("button", { name: /Mover Roxanne para a lixeira/ }).click();
   await expect(page.getByText("“Roxanne” foi para a lixeira.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Atividade" }).click();
+  await openAdmin(page, "Atividade");
   const rows = page.locator("li");
   await expect(rows.getByText("Login", { exact: true }).first()).toBeVisible();
   await expect(rows.getByText("Enviada à lixeira").first()).toBeVisible();
@@ -39,6 +39,6 @@ test("senha errada é recusada e fica registrada como login falho", async ({ pag
   await page.getByRole("button", { name: "Entrar", exact: true }).last().click();
   await expect(page.getByRole("alert").filter({ hasText: "incorretos" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Atividade" }).click();
+  await openAdmin(page, "Atividade");
   await expect(page.locator("li").getByText("Login falhou").first()).toBeVisible();
 });

@@ -7,7 +7,7 @@ import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Track } from "@/lib/api";
-import Activity from "./Activity";
+import Admin from "./Admin";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
 import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
@@ -15,14 +15,12 @@ import HelpDialog from "./HelpDialog";
 import LibraryBrowser from "./LibraryBrowser";
 import LoginDialog from "./LoginDialog";
 import OtherDevices from "./OtherDevices";
-import Organize from "./Organize";
 import Playlists from "./Playlists";
 import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
 import ScanBar from "./ScanBar";
-import TrashView from "./Trash";
 
-type Tab = "library" | "playlists" | "duplicates" | "trash" | "organize" | "activity";
+type Tab = "library" | "playlists" | "duplicates" | "admin";
 type Notice = { kind: "ok" | "error"; text: string };
 
 export default function Shell() {
@@ -185,9 +183,7 @@ export default function Shell() {
             {tabBtn("library", "Biblioteca")}
             {tabBtn("playlists", "Playlists")}
             {tabBtn("duplicates", "Duplicatas")}
-            {tabBtn("trash", "Lixeira")}
-            {tabBtn("organize", "Organizar")}
-            {tabBtn("activity", "Atividade")}
+            {tabBtn("admin", "Admin")}
           </nav>
           <div className="ml-auto flex items-center gap-2 sm:ml-0">
             <button
@@ -275,14 +271,8 @@ export default function Shell() {
             onChanged={bump}
           />
         </div>
-        <div hidden={tab !== "trash"}>
-          <TrashView dataVersion={dataVersion} onChanged={bump} onNotice={notify} />
-        </div>
-        <div hidden={tab !== "organize"}>
-          <Organize busy={running} onChanged={bump} onNotice={notify} />
-        </div>
-        <div hidden={tab !== "activity"}>
-          <Activity dataVersion={dataVersion} active={tab === "activity"} />
+        <div hidden={tab !== "admin"}>
+          <Admin active={tab === "admin"} dataVersion={dataVersion} busy={running} onChanged={bump} onNotice={notify} />
         </div>
       </main>
 

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed } from "../support";
+import { openAndScan, seed, openAdmin } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -36,7 +36,7 @@ test("outro dispositivo vê o que está tocando, e o início da música vai para
   // começar a ouvir foi registrado uma única vez (pausar/retomar não repete)
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible();
-  await page.getByRole("button", { name: "Atividade" }).click();
+  await openAdmin(page, "Atividade");
   await expect(page.locator("li").getByText("Começou a ouvir")).toHaveCount(1, { timeout: 10_000 });
 
   await phoneCtx.close();
