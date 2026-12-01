@@ -25,6 +25,11 @@ class UserRead(UserBase):
     created_at: datetime
 
 
+class UserListItem(UserRead):
+    # Última entrada do log de atividade feita por este usuário (None = nenhuma registrada ainda)
+    last_activity: Optional[datetime] = None
+
+
 class AdminUserCreate(BaseModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=8, max_length=200)

@@ -113,6 +113,9 @@ export default function Users({ active, currentUsername, onNotice, onSelfChanged
                       {!u.is_active && <span className="ml-2 text-[10px] font-normal no-underline text-amber-300">inativo</span>}
                     </span>
                     <span className="block text-xs text-zinc-500">criado em {parseServerDate(u.created_at).toLocaleDateString("pt-BR")}</span>
+                    <span className="block text-xs text-zinc-500" title="Última ação registrada na Atividade (login, música tocada, edição…); só ler a biblioteca não conta">
+                      {u.last_activity ? `última atividade em ${parseServerDate(u.last_activity).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : "sem atividade registrada"}
+                    </span>
                   </span>
                   <label className="text-xs text-zinc-400">
                     <span className="sr-only">Papel de {u.username}</span>

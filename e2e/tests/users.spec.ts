@@ -12,6 +12,7 @@ test("administração de usuários: a primeira conta é admin e gerencia as dema
   const list = page.getByRole("list", { name: "Usuários" });
   await expect(list).toContainText("chefe");
   await expect(list).toContainText("você");
+  await expect(list.getByRole("listitem").filter({ hasText: "você" })).toContainText("última atividade em"); // o próprio login
   await expect(page.getByLabel("Papel de chefe")).toHaveValue("admin");
 
   // cria uma usuária comum
@@ -21,6 +22,7 @@ test("administração de usuários: a primeira conta é admin e gerencia as dema
   await expect(page.getByText("Usuário “maria” criado.")).toBeVisible();
   const maria = list.getByRole("listitem").filter({ hasText: "maria" });
   await expect(maria.getByLabel("Papel de maria")).toHaveValue("user");
+  await expect(maria).toContainText("sem atividade registrada");
 
   // a conta própria não pode ser excluída nem desativada, e o último admin não pode ser rebaixado
   const me = list.getByRole("listitem").filter({ hasText: "você" });

@@ -1,7 +1,7 @@
 import { apiFetch } from "./api";
 
 export type Role = "admin" | "user";
-export type AdminUser = { id: number; username: string; role: Role; is_active: boolean; created_at: string };
+export type AdminUser = { id: number; username: string; role: Role; is_active: boolean; created_at: string; last_activity: string | null };
 
 export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", user: "Usuário" };
 

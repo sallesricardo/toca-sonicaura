@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.deps import client_ip, require_permission
 from app.database import get_db
-from app.schemas import AdminUserCreate, AdminUserUpdate, UserRead
+from app.schemas import AdminUserCreate, AdminUserUpdate, UserListItem, UserRead
 from app.services import audit
 from app.services.auth import hash_password
 from app.services.permissions import ROLES, ROLE_ADMIN, USERS_MANAGE, active_admins
@@ -34,12 +34,27 @@ def _is_active_admin(u: models.User) -> bool:
     return u.is_active and u.role == ROLE_ADMIN
 
 
-@router.get("", response_model=List[UserRead])
+@router.get("", response_model=List[UserListItem])
 def list_users(
     db: Session = Depends(get_db),
     _admin: models.User = Depends(require_permission(USERS_MANAGE)),
 ):
-    return db.query(models.User).order_by(models.User.id).all()
+    """Usuários com a última atividade conhecida (do log de atividade: logins, reproduções, edições…).
+
+    Só leitura da biblioteca não entra no log, e registros antigos somem com a retenção: é uma
+    estimativa, não um "visto por último" exato."""
+    last = dict(
+        db.query(models.AuditLog.username, func.max(models.AuditLog.created_at))
+        .filter(models.AuditLog.username.isnot(None))
+        .group_by(models.AuditLog.username)
+        .all()
+    )
+    out = []
+    for u in db.query(models.User).order_by(models.User.id).all():
+        item = UserListItem.model_validate(u)
+        item.last_activity = last.get(u.username)
+        out.append(item)
+    return out
 
 
 @router.post("", response_model=UserRead, status_code=status.HTTP_201_CREATED)

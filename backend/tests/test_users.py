@@ -165,3 +165,20 @@ def test_ensure_admin_promotes_oldest_active_when_none():
         assert ensure_admin(db) is None
     finally:
         db.close()
+
+
+def test_list_shows_last_known_activity(admin):
+    from app.services import audit
+
+    quiet = make_user("user", prefix="quieto")
+    # make_user faz login => já há uma atividade; um usuário sem nenhuma entrada vem como None
+    db = SessionLocal()
+    try:
+        db.query(models.AuditLog).filter(models.AuditLog.username == quiet["username"]).delete()
+        db.commit()
+    finally:
+        db.close()
+    audit.record(None, "track_played", username=admin["username"], target="x")
+    rows = {u["username"]: u for u in client.get("/api/users", headers=admin["headers"]).json()}
+    assert rows[quiet["username"]]["last_activity"] is None
+    assert rows[admin["username"]]["last_activity"]

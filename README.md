@@ -223,7 +223,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/auth/media-token` | (para clientes de API; o app web não usa mais, o cookie vale para `<audio>`/`<img>`) Token de escopo restrito (só áudio e capas, só GET) para usar em `?token=` nas URLs de `/api/stream/{id}` e `/api/albums/{id}/cover`, já que `<audio>` e `<img>` não enviam o cabeçalho `Authorization`. Não vale para nenhuma outra rota |
 | `GET` | `/api/favorites/ids` | Ids das favoritas de quem está logado (cada usuário tem as suas) |
 | `PUT` / `DELETE` | `/api/favorites/{track_id}` | Marca / desmarca como favorita (repetir não faz mal) |
-| `GET` / `POST` | `/api/users` | Só admin: lista e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |
+| `GET` / `POST` | `/api/users` | Só admin: lista (com `last_activity`, a última ação no log de atividade) e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |
 | `PATCH` / `DELETE` | `/api/users/{id}` | Só admin: muda `role`, `is_active` ou `password`; exclui. Sempre precisa restar um admin ativo |
 | `GET` | `/api/playlists` | Playlists com total de faixas, duração e capa |
 | `POST` | `/api/playlists` | Cria (`nome` único, `descricao`) |
