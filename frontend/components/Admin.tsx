@@ -65,7 +65,7 @@ export default function Admin({ active, dataVersion, busy, isAdmin, username, on
         <Organize busy={busy} onChanged={onChanged} onNotice={onNotice} />
       </div>
       <div hidden={section !== "activity"}>
-        <Activity dataVersion={dataVersion} active={active && section === "activity"} />
+        <Activity dataVersion={dataVersion} active={active && section === "activity"} isAdmin={isAdmin} />
       </div>
       {isAdmin && (
         <div hidden={section !== "users"}>

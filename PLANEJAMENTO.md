@@ -269,11 +269,11 @@ Ao detectar duas faixas equivalentes:
 - [x] "Tocando agora" entre dispositivos (`PUT/GET /api/now-playing`): estado efêmero em memória (decisão: sem Redis, projeto de um usuário/um worker; só valeria com vários workers ou controle remoto). A tela consulta a cada 5 s e oferece "Continuar aqui". Cada música que começa a tocar vai para a atividade (`track_played`).
 - [x] Administração de usuários (`/api/users`, só quem tem a permissão `users.manage`, hoje só o papel `admin`): criar, mudar papel, ativar/desativar, redefinir senha e excluir. A primeira conta vira admin; a migração promove a conta ativa mais antiga; sempre sobra ao menos um admin ativo; ninguém exclui ou desativa a própria conta. Novas permissões entram em `services/permissions.py`. Pendente: as demais seções do Admin (lixeira, organizar) ainda não exigem o papel admin, e trocar a senha não invalida tokens já emitidos (só desativar/excluir tem efeito imediato).
 - [x] Favoritas por usuário (`favorites`): coração na lista, no player e nas playlists, atalho F, filtro "♥ Favoritas" (`?favoritas=true`). Ainda sem tela só de favoritas ordenada por quando foi favoritada nem favoritas em artistas/álbuns.
-- [ ] Retenção da auditoria: `track_played` cresce rápido; limpar entradas antigas passa a ser mais importante.
-- [ ] Retenção/limpeza do log de auditoria e exportação (CSV).
+- [x] Retenção da auditoria: volume medido ≈ 250 registros/dia com um usuário (≈ 90 mil/ano, dezenas de MB). Padrões: `track_played` 90 dias, demais ações 365 dias (`AUDIT_PLAY_RETENTION_DAYS`/`AUDIT_RETENTION_DAYS`, 0 = para sempre), limpeza ao iniciar e diária, e registro `audit_purged`.
+- [x] Limpeza manual (com verificação prévia) e exportação CSV/JSON do log, só para administradores (permissão `audit.manage`), no painel "Retenção e exportação" da aba Atividade.
 
 ### Funcionalidades
 - [x] Fila de reprodução persistente (sobrevive a recarregar a página: fila, faixa atual, posição, aleatório e repetir; abre pausada; faixas que saíram da biblioteca são descartadas).
 - [x] Edição de metadados em massa (artista, artista do álbum, álbum, gênero e ano de várias faixas; seleção de todas as faixas do filtro, revisão antes de aplicar, progresso, falhas listadas por faixa).
-- [ ] Trocar/enviar capa de álbum pela interface.
+- [x] Trocar/remover capa de álbum pela interface (diálogo "Editar metadados"): `PUT`/`DELETE /api/albums/{id}/cover`, só no cache do app (não altera os arquivos de música), e um novo scan não a sobrescreve.
 - [x] Playlists (`/api/playlists`): criar, renomear (nome único, sem diferenciar maiúsculas/acentos), apagar, adicionar faixas (a partir da biblioteca, de uma seleção ou salvando a fila), remover e reordenar (botões ▲▼). Faixas na lixeira somem da playlist e voltam se forem restauradas. Criar/renomear/apagar/adicionar entram na auditoria. Fora do escopo por enquanto: arrastar para reordenar, playlists inteligentes, importar/exportar M3U.

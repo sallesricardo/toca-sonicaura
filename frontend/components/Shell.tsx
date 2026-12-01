@@ -341,7 +341,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
       </main>
 
       {editing && (
-        <EditDialog key={editing.id} track={editing} onClose={() => setEditing(null)} onSaved={saved} />
+        <EditDialog key={editing.id} track={editing} onClose={() => setEditing(null)} onSaved={saved} onCoverChanged={bump} />
       )}
       {addingTracks && (
         <AddToPlaylistDialog

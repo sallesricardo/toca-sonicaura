@@ -194,6 +194,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `SECRET_KEY` | _(gerada)_ | Segredo do JWT. Sem valor, uma chave aleatória é criada uma vez e guardada em `SECRET_KEY_FILE` (padrão `./data/secret_key`, no volume `data/`): **mantenha esse arquivo** ou os logins caem. Para usar a sua: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
 | `SECRET_KEY_FILE` | `./data/secret_key` | Onde guardar a chave gerada automaticamente. |
 | `MEDIA_TOKEN_EXPIRE_MINUTES` | `1440` | Validade do token de mídia (ver abaixo). |
+| `AUDIT_PLAY_RETENTION_DAYS` / `AUDIT_RETENTION_DAYS` | `90` / `365` | Retenção do log de atividade: "começou a ouvir" e as demais ações. Apagado ao iniciar e a cada 24 h; `0` guarda para sempre. |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Falhas de login permitidas por IP+usuário na janela; depois, `429` com `Retry-After`. `0` desliga. |
 
 ---
@@ -225,9 +226,14 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `DELETE` | `/api/playlists/{id}/entries/{entry_id}` | Remove uma faixa da playlist |
 | `PUT` | `/api/playlists/{id}/order` | Nova ordem: `entry_ids` com todas as faixas visíveis |
 | `GET` | `/api/audit` | Log de auditoria (`action`, `q`, `skip`, `limit`): logins, cadastros, scans, edições, lixeira, duplicatas e organização |
+| `GET` | `/api/audit/summary` | (admin) Total, mais antigo/novo, contagem por ação e prazos de retenção |
+| `GET` | `/api/audit/export` | (admin) Baixa o log em `formato=csv` (UTF-8 com BOM, células neutralizadas contra injeção de fórmula) ou `json`; aceita `action` e `q` |
+| `POST` | `/api/audit/purge` | (admin) Apaga registros mais antigos que `older_than_days` (`scope`: `plays` ou `all`); `dry_run` (padrão) só conta |
 | `GET` | `/api/health` | Estado da API e se o login é exigido / cadastro aberto |
 | `GET` | `/api/stream/{id}` | Streaming de áudio da faixa com suporte a seek (`Range`) |
 | `GET` | `/api/albums/{id}/cover` | Retorna a capa do álbum em cache |
+| `PUT` | `/api/albums/{id}/cover` | Troca a capa: corpo = imagem JPEG, PNG ou WebP (até 5 MB). Só altera o cache do app; um novo scan não a sobrescreve |
+| `DELETE` | `/api/albums/{id}/cover` | Remove a capa; o próximo scan volta a procurar a embutida ou a da pasta |
 | `GET` | `/api/duplicates` | Lista grupos de duplicatas pendentes (recomendada + duplicatas) |
 | `POST` | `/api/duplicates/detect` | Reanalisa duplicatas em background, sem reescanear o disco |
 | `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |

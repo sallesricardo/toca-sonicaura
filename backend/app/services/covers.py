@@ -28,6 +28,10 @@ def covers_dir() -> str:
     return os.path.abspath(get_settings().COVERS_DIR)
 
 
+def sniff_image(data: bytes) -> Optional[str]:
+    return _sniff(data)
+
+
 def _sniff(data: bytes) -> Optional[str]:
     if data[:3] == b"\xff\xd8\xff":
         return "jpg"

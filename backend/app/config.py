@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     LOGIN_MAX_ATTEMPTS: int = 5
     LOGIN_WINDOW_SECONDS: int = 300
 
+    # Retenção do log de atividade (dias; 0 = guardar para sempre). "Começou a ouvir" é o que mais
+    # cresce e o que menos importa depois de um tempo, então tem prazo próprio e mais curto.
+    AUDIT_PLAY_RETENTION_DAYS: int = 90
+    AUDIT_RETENTION_DAYS: int = 365  # todas as outras ações (logins, scans, edições, usuários…)
+
     @model_validator(mode="after")
     def _own_secret_key(self) -> "Settings":
         if self.SECRET_KEY != DEFAULT_SECRET_KEY:

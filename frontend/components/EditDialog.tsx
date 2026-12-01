@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { updateMetadata, type MetadataPayload, type Track } from "@/lib/api";
+import { removeCover, updateMetadata, uploadCover, type MetadataPayload, type Track } from "@/lib/api";
 import Cover from "./Cover";
 import SuggestInput from "./SuggestInput";
 
@@ -9,6 +9,7 @@ type Props = {
   track: Track;
   onClose: () => void;
   onSaved: (track: Track) => void;
+  onCoverChanged?: () => void;
 };
 
 const UNKNOWN_ARTIST = "Artista Desconhecido";
@@ -17,7 +18,7 @@ const UNKNOWN_ALBUM = "Álbum Desconhecido";
 const field =
   "w-full rounded-md border border-white/10 bg-white/5 px-3 py-2 text-sm outline-none placeholder:text-zinc-600 focus:border-emerald-400/60";
 
-export default function EditDialog({ track, onClose, onSaved }: Props) {
+export default function EditDialog({ track, onClose, onSaved, onCoverChanged }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   // Valores iniciais: "Desconhecido" é só um fallback de exibição, não uma tag real
@@ -36,6 +37,24 @@ export default function EditDialog({ track, onClose, onSaved }: Props) {
   const [form, setForm] = useState(init);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hasCover, setHasCover] = useState(track.has_cover);
+  const [coverBusy, setCoverBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const canCover = track.album_id != null && track.album_titulo !== UNKNOWN_ALBUM;
+
+  async function changeCover(action: () => Promise<void>, nowHas: boolean) {
+    setCoverBusy(true);
+    setError(null);
+    try {
+      await action();
+      setHasCover(nowHas);
+      onCoverChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Falha ao trocar a capa.");
+    } finally {
+      setCoverBusy(false);
+    }
+  }
 
   useEffect(() => {
     const dialog = ref.current;
@@ -78,7 +97,7 @@ export default function EditDialog({ track, onClose, onSaved }: Props) {
     >
       <form onSubmit={submit} className="p-5">
         <div className="mb-4 flex items-center gap-3">
-          <Cover albumId={track.album_id} hasCover={track.has_cover} size={56} />
+          <Cover key={String(hasCover)} albumId={track.album_id} hasCover={hasCover} size={56} />
           <div className="min-w-0">
             <h2 id="edit-title" className="text-base font-semibold">
               Editar metadados
@@ -86,6 +105,41 @@ export default function EditDialog({ track, onClose, onSaved }: Props) {
             <p className="truncate font-mono text-[11px] text-zinc-500" title={track.caminho_arquivo}>
               {track.caminho_arquivo}
             </p>
+            {canCover && (
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  aria-label="Arquivo da capa"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void changeCover(() => uploadCover(track.album_id!, f), true);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={coverBusy}
+                  onClick={() => fileRef.current?.click()}
+                  className="rounded-full border border-white/15 px-2.5 py-0.5 hover:bg-white/10 disabled:opacity-50"
+                >
+                  {hasCover ? "Trocar capa" : "Escolher capa"}
+                </button>
+                {hasCover && (
+                  <button
+                    type="button"
+                    disabled={coverBusy}
+                    onClick={() => void changeCover(() => removeCover(track.album_id!), false)}
+                    className="rounded-full border border-white/15 px-2.5 py-0.5 text-zinc-400 hover:bg-white/10 disabled:opacity-50"
+                  >
+                    Remover capa
+                  </button>
+                )}
+                <span className="text-zinc-500">vale para o álbum todo</span>
+              </p>
+            )}
           </div>
         </div>
 

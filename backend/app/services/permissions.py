@@ -11,9 +11,10 @@ ROLE_USER = "user"
 ROLES = (ROLE_ADMIN, ROLE_USER)
 
 USERS_MANAGE = "users.manage"
+AUDIT_MANAGE = "audit.manage"  # exportar e limpar o log de atividade
 
 PERMISSIONS = {
-    ROLE_ADMIN: frozenset({USERS_MANAGE}),
+    ROLE_ADMIN: frozenset({USERS_MANAGE, AUDIT_MANAGE}),
     ROLE_USER: frozenset(),
 }
 

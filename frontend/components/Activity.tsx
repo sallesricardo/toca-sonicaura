@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchAudit, parseServerDate, type AuditEntry } from "@/lib/api";
+import { downloadAudit, fetchAuditSummary, purgeAudit, type AuditSummary, type PurgeScope } from "@/lib/auditAdmin";
 
 const PAGE = 50;
 
@@ -29,6 +30,9 @@ const LABELS: Record<string, string> = {
   playlist_updated: "Playlist alterada",
   playlist_deleted: "Playlist apagada",
   playlist_tracks_added: "Faixas adicionadas à playlist",
+  cover_updated: "Capa trocada",
+  cover_removed: "Capa removida",
+  audit_purged: "Registros antigos apagados",
 };
 
 const DANGER = new Set(["login_failed", "login_blocked", "scan_failed", "trash_purged"]);
@@ -42,7 +46,112 @@ function detailText(d: AuditEntry["detail"]): string {
 
 /** `active` = a aba está visível: só então carregamos, e sempre que ela é aberta (logins falhos
  *  e outras ações não mudam a biblioteca, então `dataVersion` sozinho não basta). */
-export default function Activity({ dataVersion, active }: { dataVersion: number; active: boolean }) {
+function RetentionPanel({ active, action, query, onPurged }: { active: boolean; action: string; query: string; onPurged: () => void }) {
+  const [sum, setSum] = useState<AuditSummary | null>(null);
+  const [days, setDays] = useState(90);
+  const [scope, setScope] = useState<PurgeScope>("plays");
+  const [preview, setPreview] = useState<{ n: number; days: number; scope: PurgeScope } | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setSum(await fetchAuditSummary());
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (active) Promise.resolve().then(load);
+  }, [active, load]);
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await fn();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Falha na operação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const btn = "rounded-full border border-white/15 px-3 py-1 text-sm hover:bg-white/10 disabled:opacity-50";
+  const keep = (d: number) => (d > 0 ? `${d} dias` : "para sempre");
+  return (
+    <details className="mb-3 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-sm" data-testid="retention">
+      <summary className="cursor-pointer select-none font-medium">Retenção e exportação</summary>
+      <div className="mt-3 space-y-3">
+        {sum && (
+          <p className="text-xs text-zinc-400">
+            {sum.total} registro(s)
+            {sum.oldest ? ` desde ${parseServerDate(sum.oldest).toLocaleDateString("pt-BR")}` : ""}. Apagamento automático:
+            “começou a ouvir” após {keep(sum.play_retention_days)}, demais ações após {keep(sum.retention_days)}.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <button disabled={busy} className={btn} onClick={() => run(() => downloadAudit("csv", action, query))}>
+            Exportar CSV
+          </button>
+          <button disabled={busy} className={btn} onClick={() => run(() => downloadAudit("json", action, query))}>
+            Exportar JSON
+          </button>
+          <span className="text-xs text-zinc-500">(respeita o filtro e a busca atuais)</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span>Apagar mais antigos que</span>
+          <input
+            type="number" min={1} max={3650} value={days} aria-label="Dias"
+            onChange={(e) => { setDays(Math.max(1, Number(e.target.value) || 1)); setPreview(null); }}
+            className="w-20 rounded-full border border-white/10 bg-white/5 px-3 py-1 outline-none"
+          />
+          <span>dias</span>
+          <select
+            value={scope} aria-label="O que apagar"
+            onChange={(e) => { setScope(e.target.value as PurgeScope); setPreview(null); }}
+            className="rounded-full border border-white/10 bg-white/5 px-3 py-1 outline-none"
+          >
+            <option value="plays">só “começou a ouvir”</option>
+            <option value="all">todas as ações</option>
+          </select>
+          <button
+            disabled={busy}
+            className={btn}
+            onClick={() => run(async () => {
+              const r = await purgeAudit(days, scope, true);
+              setPreview({ n: r.plays + r.others, days, scope });
+            })}
+          >
+            Verificar
+          </button>
+        </div>
+        {preview && (
+          <p className="flex flex-wrap items-center gap-2" role="status">
+            <span>{preview.n} registro(s) seriam apagados.</span>
+            {preview.n > 0 && (
+              <button
+                disabled={busy}
+                className="rounded-full border border-red-400/40 px-3 py-1 text-red-300 hover:bg-red-400/10 disabled:opacity-50"
+                onClick={() => run(async () => {
+                  const r = await purgeAudit(preview.days, preview.scope, false);
+                  setPreview(null);
+                  setMsg(`${r.plays + r.others} registro(s) apagados.`);
+                  await load();
+                  onPurged();
+                })}
+              >
+                Apagar definitivamente
+              </button>
+            )}
+          </p>
+        )}
+        {msg && <p className="text-xs text-zinc-300" role="status">{msg}</p>}
+      </div>
+    </details>
+  );
+}
+
+export default function Activity({ dataVersion, active, isAdmin = false }: { dataVersion: number; active: boolean; isAdmin?: boolean }) {
+  const [reload, setReload] = useState(0);
   const [action, setAction] = useState("");
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<AuditEntry[]>([]);
@@ -73,7 +182,7 @@ export default function Activity({ dataVersion, active }: { dataVersion: number;
       clearTimeout(timer);
       controller.abort();
     };
-  }, [action, query, dataVersion, active]);
+  }, [action, query, dataVersion, active, reload]);
 
   async function more() {
     setLoading(true);
@@ -93,6 +202,7 @@ export default function Activity({ dataVersion, active }: { dataVersion: number;
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-3">
+      {isAdmin && <RetentionPanel active={active} action={action} query={query} onPurged={() => setReload((n) => n + 1)} />}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <select value={action} onChange={(e) => setAction(e.target.value)} aria-label="Filtrar por ação" className={control}>
           <option value="">Todas as ações</option>

@@ -7,6 +7,7 @@ from app.api.deps import require_login_for_all
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
 from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites
+from app.services import audit as audit_service
 
 from app.services.scan_manager import scan_state
 import app.models  # noqa: F401  garante que os modelos estejam registrados
@@ -31,8 +32,10 @@ async def lifespan(app: FastAPI):
         logging.getLogger(__name__).warning(
             "Nenhum administrador ativo: o usuário mais antigo (%s) foi promovido a admin.", promoted
         )
+    stop_retention = audit_service.start_retention_thread()
     yield
     # Finalização / Shutdown
+    stop_retention.set()
 
 
 # Tudo, exceto /api/health e o login/cadastro, passa por aqui (só exige algo com AUTH_REQUIRED; AUTH_REQUIRED_FOR_CHANGES é checado nas rotas que alteram)
@@ -53,7 +56,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Total-Count"],
+    expose_headers=["X-Total-Count", "Content-Disposition"],
 )
 
 app.include_router(health.router, prefix="/api")

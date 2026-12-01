@@ -372,8 +372,34 @@ export async function refreshMediaToken(): Promise<boolean> {
   }
 }
 
+const coverRev = new Map<number, number>();
+
+/** Muda a URL da capa para o navegador buscá-la de novo depois de uma troca. */
+export function bumpCover(albumId: number): void {
+  coverRev.set(albumId, (coverRev.get(albumId) ?? 0) + 1);
+}
+
 export function coverUrl(albumId: number): string {
-  return withMedia(`${API_URL}/api/albums/${albumId}/cover`);
+  const rev = coverRev.get(albumId);
+  const url = withMedia(`${API_URL}/api/albums/${albumId}/cover`);
+  return rev ? `${url}${url.includes("?") ? "&" : "?"}v=${rev}` : url;
+}
+
+/** Troca a capa do álbum (JPEG, PNG ou WebP até 5 MB); só altera o cache do app. */
+export async function uploadCover(albumId: number, file: File): Promise<void> {
+  const res = await apiFetch(`/api/albums/${albumId}/cover`, {
+    method: "PUT",
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    body: file,
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao enviar a capa"));
+  bumpCover(albumId);
+}
+
+export async function removeCover(albumId: number): Promise<void> {
+  const res = await apiFetch(`/api/albums/${albumId}/cover`, { method: "DELETE" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao remover a capa"));
+  bumpCover(albumId);
 }
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {

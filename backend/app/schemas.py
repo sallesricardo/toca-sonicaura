@@ -365,3 +365,24 @@ class PlaylistAddResult(BaseModel):
 
 class PlaylistOrder(BaseModel):
     entry_ids: List[int]
+
+
+class AuditSummary(BaseModel):
+    total: int
+    oldest: Optional[datetime] = None
+    newest: Optional[datetime] = None
+    by_action: dict = {}
+    play_retention_days: int
+    retention_days: int
+
+
+class AuditPurgeRequest(BaseModel):
+    older_than_days: int = Field(ge=1, le=3650)
+    scope: str = Field("plays", pattern="^(plays|all)$")  # só "começou a ouvir", ou tudo
+    dry_run: bool = True  # por padrão só conta; a tela confirma antes de apagar
+
+
+class AuditPurgeResult(BaseModel):
+    plays: int
+    others: int
+    deleted: bool
