@@ -249,6 +249,20 @@ class PlaylistTrack(Base):
     track: Mapped["Track"] = relationship()
 
 
+class TrackPlay(Base):
+    """Uma reprodução iniciada (uma linha por vez). Fica fora do log de auditoria para as contagens
+    não dependerem da retenção dele. `user_id` é nulo quando o app roda sem login."""
+
+    __tablename__ = "track_plays"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id"), index=True, nullable=False)
+    played_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+
+
 class Favorite(Base):
     """Faixa favorita de um usuário (cada pessoa tem as suas)."""
 

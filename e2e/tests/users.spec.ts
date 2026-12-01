@@ -78,7 +78,7 @@ test("usuário comum: só a própria conta e a própria atividade", async ({ pag
 
   // entra como maria
   await page.getByRole("button", { name: /chefe · Sair/ }).click();
-  await page.getByLabel("Usuário").fill("maria");
+  await page.getByLabel("Usuário", { exact: true }).fill("maria");
   await page.getByLabel("Senha").fill("senha-da-maria-1");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("button", { name: /maria · Sair/ })).toBeVisible();

@@ -7,7 +7,6 @@ from fastapi.testclient import TestClient
 from app import models
 from app.database import SessionLocal
 from app.main import app
-from app.services import audit
 from app.services.scanner import apply_meta
 from tests.test_users import admin, make_user  # noqa: F401
 
@@ -54,7 +53,12 @@ def test_info_combines_database_disk_and_usage(admin):
         db.commit()
     finally:
         db.close()
-    audit.record(None, "track_played", username=admin["username"], target="x", detail={"track_id": tid, "dispositivo": "d"})
+    db = SessionLocal()
+    try:
+        db.add(models.TrackPlay(user_id=admin["id"], track_id=tid))
+        db.commit()
+    finally:
+        db.close()
 
     info = client.get(f"/api/tracks/{tid}/info", headers=admin["headers"]).json()
     assert info["etiquetas"] == {"titulo": "Informada", "artista": "Banda Info", "album": "Disco Info",
@@ -78,3 +82,31 @@ def test_info_flags_changed_and_missing_files():
     d = client.get(f"/api/tracks/{gone}/info").json()["disco"]
     assert d["existe"] is False and d["tamanho_bytes"] is None
     assert client.get("/api/tracks/99999999/info").status_code == 404
+
+
+def test_play_start_records_a_row_and_counts_are_scoped(admin):
+    import uuid
+    path = os.path.join(tempfile.mkdtemp(prefix="info-"), "p.wav")
+    _wav(path)
+    tid = _track(path, 1, 1.0)
+    other = make_user("user", prefix="outro")
+    beat = {"device_id": "device-aaaa1", "device_name": "x", "track_id": tid, "play_id": uuid.uuid4().hex,
+            "playing": True, "position": 0, "duration": 1}
+    assert client.put("/api/now-playing", json=beat, headers=admin["headers"]).status_code == 204
+    beat2 = {**beat, "play_id": uuid.uuid4().hex, "device_id": "device-bbbb2"}
+    assert client.put("/api/now-playing", json=beat2, headers=other["headers"]).status_code == 204
+    # o mesmo play_id de novo (batimento) não conta outra vez
+    assert client.put("/api/now-playing", json=beat2, headers=other["headers"]).status_code == 204
+
+    def total(h):
+        return client.get(f"/api/tracks/{tid}/info", headers=h).json()["uso"]["reproducoes"]["total"]
+
+    assert total(admin["headers"]) == 2  # modo sem proteção nos testes: todos
+    db = SessionLocal()
+    try:
+        assert db.query(models.TrackPlay).filter_by(track_id=tid).count() == 2
+        # excluir o usuário apaga as reproduções dele
+        client.delete(f"/api/users/{other['id']}", headers=admin["headers"])
+        assert db.query(models.TrackPlay).filter_by(track_id=tid).count() == 1
+    finally:
+        db.close()

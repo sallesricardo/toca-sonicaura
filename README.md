@@ -244,7 +244,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/duplicates` | Lista grupos de duplicatas pendentes (recomendada + duplicatas) |
 | `POST` | `/api/duplicates/detect` | Reanalisa duplicatas em background, sem reescanear o disco |
 | `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |
-| `GET` | `/api/tracks/{id}/info` | Tudo o que se sabe do arquivo: etiquetas, arquivo, estado atual no disco (existe, mudou desde o scan, taxa de amostragem, canais), hashes, duplicata, capa, favorita, playlists e reproduções (as do próprio usuário; admin vê as de todos) |
+| `GET` | `/api/tracks/{id}/info` | Tudo o que se sabe do arquivo: etiquetas, arquivo, estado atual no disco (existe, mudou desde o scan, taxa de amostragem, canais), hashes, duplicata, capa, favorita, playlists e reproduções (tabela `track_plays`, uma linha por reprodução, independente da retenção da auditoria; usuário comum vê as próprias, admin as de todos) |
 | `POST` | `/api/tracks/bulk-metadata` | Aplica os mesmos metadados (`artista`, `album`, `album_artista`, `genero`, `ano`; `null`/`""` apaga) a até 200 faixas (`ids`). Cada faixa é gravada de forma independente; falhas vêm em `failed`. Recusado durante um scan |
 | `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico (só os campos enviados; `null`/`""` apaga a tag) |
 | `GET` | `/api/suggestions?q=&tipo=` | Sugestões de artistas/álbuns já existentes (`tipo`: `artista`, `album` ou `todos`) |

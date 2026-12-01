@@ -143,9 +143,6 @@ export default function InfoDialog({ track, onClose }: { track: Track; onClose: 
               ["Adicionada em", dt(i.registro.adicionada_em)], ["Atualizada em", dt(i.registro.atualizada_em)],
               ["ID", i.id],
             ]} />
-            <p className="text-[11px] text-zinc-600">
-              As contagens de reprodução vêm do log de atividade e somem junto com a retenção dele.
-            </p>
           </>
         )}
       </div>

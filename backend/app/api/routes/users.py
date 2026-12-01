@@ -166,6 +166,7 @@ def delete_user(
         raise HTTPException(status_code=409, detail=LAST_ADMIN)
     name = user.username
     db.query(models.Favorite).filter(models.Favorite.user_id == user.id).delete()
+    db.query(models.TrackPlay).filter(models.TrackPlay.user_id == user.id).delete()
     db.delete(user)
     db.commit()
     audit.record(db, "user_deleted", username=admin.username, target=name, ip=client_ip(request))

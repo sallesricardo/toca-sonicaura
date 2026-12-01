@@ -3,11 +3,10 @@ import os
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-
-PLAY_ACTION = "track_played"
 
 
 def _disk(path: str, indexed_size: Optional[int], indexed_mtime: Optional[float]) -> Dict[str, Any]:
@@ -39,16 +38,14 @@ def _disk(path: str, indexed_size: Optional[int], indexed_mtime: Optional[float]
     return out
 
 
-def _plays(db: Session, track_id: int, only_user: Optional[str]) -> Dict[str, Any]:
-    q = db.query(models.AuditLog).filter(
-        models.AuditLog.action == PLAY_ACTION,
-        models.AuditLog.detail.like(f'%"track_id": {int(track_id)},%'),
+def _plays(db: Session, track_id: int, only_user_id: Optional[int]) -> Dict[str, Any]:
+    q = db.query(func.count(models.TrackPlay.id), func.max(models.TrackPlay.played_at)).filter(
+        models.TrackPlay.track_id == track_id
     )
-    if only_user is not None:
-        q = q.filter(models.AuditLog.username == only_user)
-    rows = q.order_by(models.AuditLog.created_at.desc())
-    last = rows.first()
-    return {"total": q.count(), "ultima": last.created_at if last else None}
+    if only_user_id is not None:
+        q = q.filter(models.TrackPlay.user_id == only_user_id)
+    total, last = q.one()
+    return {"total": total or 0, "ultima": last}
 
 
 def build_info(db: Session, track: models.Track, user: Optional[models.User], only_own_plays: bool) -> Dict[str, Any]:
@@ -120,7 +117,7 @@ def build_info(db: Session, track: models.Track, user: Optional[models.User], on
         "uso": {
             "favorita": favorite,
             "playlists": [{"id": i, "nome": n} for i, n in playlists],
-            "reproducoes": _plays(db, track.id, user.username if (only_own_plays and user) else None),
+            "reproducoes": _plays(db, track.id, user.id if (only_own_plays and user) else None),
         },
         "registro": {"adicionada_em": track.created_at, "atualizada_em": track.updated_at},
     }

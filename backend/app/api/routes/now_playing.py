@@ -42,6 +42,8 @@ def heartbeat(
         payload.playing, payload.position, payload.duration,
     )
     if started and track:
+        db.add(models.TrackPlay(user_id=user.id if user else None, track_id=track.id))
+        db.commit()
         audit.record(
             None, "track_played", username=user.username if user else None,
             target=f"{track.titulo} — {track.artista_nome or 'Artista Desconhecido'}",

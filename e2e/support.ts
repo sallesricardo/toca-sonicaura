@@ -75,7 +75,7 @@ export async function openAndScan(page: Page, total = 6): Promise<void> {
 /** Cadastra a primeira conta pela própria tela de login e entra. */
 export async function signUpViaScreen(page: Page, username = TEST_USER, password = TEST_PASSWORD): Promise<void> {
   await page.getByRole("button", { name: "Criar conta" }).click();
-  await page.getByLabel("Usuário").fill(username);
+  await page.getByLabel("Usuário", { exact: true }).fill(username);
   await page.getByLabel("Senha").fill(password);
   await page.getByRole("button", { name: "Cadastrar e entrar" }).click();
   await expect(page.getByRole("button", { name: new RegExp(`${username} · Sair`) })).toBeVisible();

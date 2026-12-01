@@ -30,7 +30,7 @@ TRACKS = [  # arquivo, título, artista, álbum, gênero, ano
 def reset_database() -> None:
     db = SessionLocal()
     try:
-        for table in ("favorites", "playlist_tracks", "playlists", "trashed_items", "tracks", "albums", "artists", "audit_logs", "users"):
+        for table in ("track_plays", "favorites", "playlist_tracks", "playlists", "trashed_items", "tracks", "albums", "artists", "audit_logs", "users"):
             db.execute(text(f"DELETE FROM {table}"))
         db.commit()
     finally:
