@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed } from "../support";
+import { openAndScan, rowAction, seed } from "../support";
 
 test("lista de faixas: só favoritar e o menu de três pontinhos; o menu fecha com Esc e clique fora", async ({ page }) => {
   await seed();
@@ -12,7 +12,7 @@ test("lista de faixas: só favoritar e o menu de três pontinhos; o menu fecha c
   const trigger = row.getByRole("button", { name: "Ações de Halo" });
   await trigger.click();
   const menu = page.getByRole("menu", { name: "Ações de Halo" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Adicionar à fila", "Adicionar à playlist", "Editar metadados", "Mover para a lixeira"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Adicionar à fila", "Adicionar à playlist", "Editar metadados", "Informações", "Mover para a lixeira"]);
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
 
@@ -33,4 +33,20 @@ test("lista de faixas: só favoritar e o menu de três pontinhos; o menu fecha c
   await trigger.click();
   await menu.getByRole("menuitem", { name: "Adicionar à fila" }).click();
   await expect(menu).toHaveCount(0);
+});
+
+test("menu: Informações mostra o que se sabe do arquivo", async ({ page }) => {
+  await seed();
+  await openAndScan(page);
+  await rowAction(page, "Halo", "Informações");
+  const dialog = page.getByRole("dialog", { name: "Informações do arquivo" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Etiquetas" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "No disco agora" })).toBeVisible();
+  await expect(dialog.getByText("Halo", { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByText(/\.mp3$/).first()).toBeVisible(); // nome do arquivo
+  await expect(dialog.getByText("Existe")).toBeVisible();
+  await expect(dialog.getByText("Vezes que começou a tocar")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
 });

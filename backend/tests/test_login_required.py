@@ -35,7 +35,7 @@ def _login(name):
 
 
 ROUTES = [
-    ("GET", "/api/tracks"), ("GET", "/api/tracks/1"), ("GET", "/api/stream/1"), ("GET", "/api/albums/1/cover"),
+    ("GET", "/api/tracks"), ("GET", "/api/tracks/1"), ("GET", "/api/tracks/1/info"), ("GET", "/api/stream/1"), ("GET", "/api/albums/1/cover"),
     ("GET", "/api/artists"), ("GET", "/api/albums"), ("GET", "/api/stats"), ("GET", "/api/suggestions?q=a"),
     ("GET", "/api/scan/status"), ("POST", "/api/scan"), ("GET", "/api/duplicates"), ("GET", "/api/trash"),
     ("POST", "/api/organize"), ("GET", "/api/audit"), ("PUT", "/api/albums/1/cover"), ("DELETE", "/api/albums/1/cover"), ("GET", "/api/audit/summary"), ("GET", "/api/audit/export"), ("POST", "/api/audit/purge"), ("GET", "/api/playlists"), ("POST", "/api/playlists"),

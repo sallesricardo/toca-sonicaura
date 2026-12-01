@@ -499,3 +499,38 @@ export async function bulkUpdateMetadata(ids: number[], changes: BulkMetadataPay
   }
   return res.json();
 }
+
+export type TrackInfo = {
+  id: number;
+  etiquetas: {
+    titulo: string; artista: string | null; album: string | null; artista_do_album: string | null;
+    numero_faixa: number | null; genero: string | null; ano: number | null;
+  };
+  arquivo: {
+    caminho: string; nome: string; pasta: string; formato: string | null; bitrate_kbps: number | null;
+    tamanho_bytes: number | null; duracao_segundos: number | null; modificado_em: string | null;
+  };
+  disco: {
+    existe: boolean; tamanho_bytes: number | null; modificado_em: string | null; mudou_desde_o_scan: boolean | null;
+    taxa_amostragem_hz: number | null; canais: number | null; bits_por_amostra: number | null; bitrate_kbps: number | null;
+  };
+  identificacao: { hash_completo: string | null; hash_parcial: string | null; tem_impressao_acustica: boolean };
+  duplicata: {
+    original_id: number | null; original: string | null; metodo: string | null;
+    confianca: number | null; resolvida: boolean;
+  };
+  estado: { na_lixeira: boolean; arquivo_ausente: boolean; excluida: boolean };
+  capa: { tem_capa: boolean; origem: string | null; arquivo: string | null };
+  uso: {
+    favorita: boolean | null;
+    playlists: { id: number; nome: string }[];
+    reproducoes: { total: number; ultima: string | null };
+  };
+  registro: { adicionada_em: string; atualizada_em: string | null };
+};
+
+export async function fetchTrackInfo(trackId: number, signal?: AbortSignal): Promise<TrackInfo> {
+  const res = await apiFetch(`/api/tracks/${trackId}/info`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao carregar as informações"));
+  return res.json();
+}

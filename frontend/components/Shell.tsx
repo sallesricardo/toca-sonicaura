@@ -7,6 +7,7 @@ import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type Track } from "@/lib/api";
+import InfoDialog from "./InfoDialog";
 import Settings from "./Settings";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
 import { fetchFavoriteIds, setFavorite } from "@/lib/favorites";
@@ -42,6 +43,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   const [queueOpen, setQueueOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [editing, setEditing] = useState<Track | null>(null);
+  const [infoFor, setInfoFor] = useState<Track | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
   const [plVersion, setPlVersion] = useState(0);
@@ -297,6 +299,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             playing={playing}
             onPlay={pq.play}
             onEdit={setEditing}
+            onInfo={setInfoFor}
             onTrash={trashTrack}
             onEnqueue={pq.enqueue}
             onPlayNext={pq.playNext}
@@ -344,6 +347,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         </div>
       </main>
 
+      {infoFor && <InfoDialog key={infoFor.id} track={infoFor} onClose={() => setInfoFor(null)} />}
       {editing && (
         <EditDialog key={editing.id} track={editing} onClose={() => setEditing(null)} onSaved={saved} onCoverChanged={bump} />
       )}

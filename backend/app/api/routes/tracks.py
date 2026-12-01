@@ -1,3 +1,5 @@
+import os
+from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func
@@ -5,10 +7,13 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import client_ip, get_optional_user, require_user_if_protected
 from app.database import get_db
+from app.config import get_settings
 from app.services import audit
+from app.services.permissions import AUDIT_MANAGE, has_permission
+from app.services.track_info import build_info
 from app.services.scan_manager import scan_state
 from app import crud, models
-from app.schemas import BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackRead, TrashItemRead
+from app.schemas import PlaylistRef, TrackInfo, BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackRead, TrashItemRead
 from app.services.metadata import update_track_metadata
 from app.services.text import normalize
 from app.services.trash import move_to_trash, undo_move
@@ -98,12 +103,93 @@ def list_tracks(
     return ordered.options(*loaders).offset(skip).limit(limit).all()
 
 
+@router.get("/{track_id}/info")
+def track_info(
+    track_id: int,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(get_optional_user),
+):
+    """Tudo o que se sabe do arquivo (banco, disco e uso). As reproduções contadas são as suas, a não
+    ser para administradores, que veem as de todos (a mesma regra da atividade)."""
+    track = crud.get_track(db, track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found")
+    only_own = get_settings().protected and not has_permission(user, AUDIT_MANAGE)
+    return build_info(db, track, user, only_own)
+
+
 @router.get("/{track_id}", response_model=TrackRead)
 def get_track(track_id: int, db: Session = Depends(get_db)):
     db_track = crud.get_track(db, track_id)
     if not db_track or db_track.is_deleted:
         raise HTTPException(status_code=404, detail="Track not found")
     return db_track
+
+
+@router.get("/{track_id}/info", response_model=TrackInfo)
+def track_info(
+    track_id: int,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(get_optional_user),
+):
+    """Todas as informações conhecidas da faixa: tags, arquivo (banco e disco), capa, hashes,
+    duplicatas, playlists, favorita e reproduções do usuário logado."""
+    t = crud.get_track(db, track_id)
+    if not t:
+        raise HTTPException(status_code=404, detail="Track not found")
+
+    path = t.caminho_arquivo
+    on_disk, disk_size, disk_mtime = False, None, None
+    try:
+        st = os.stat(path)
+        on_disk, disk_size = os.path.isfile(path), st.st_size
+        disk_mtime = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
+    except OSError:
+        pass
+
+    cover_origin = cover_file = None
+    if t.album and t.album.capa_caminho:
+        absolute = os.path.isabs(t.album.capa_caminho)
+        cover_origin = "pasta" if absolute else "cache"
+        cover_file = t.album.capa_caminho if absolute else os.path.basename(t.album.capa_caminho)
+
+    original = db.get(models.Track, t.duplicate_of_id) if t.duplicate_of_id else None
+    copies = db.query(models.Track).filter(models.Track.duplicate_of_id == t.id, models.Track.is_deleted == False).count()
+
+    playlists = (
+        db.query(models.Playlist)
+        .join(models.PlaylistTrack, models.PlaylistTrack.playlist_id == models.Playlist.id)
+        .filter(models.PlaylistTrack.track_id == t.id)
+        .order_by(models.Playlist.nome)
+        .all()
+    )
+    plays = db.query(models.AuditLog).filter(
+        models.AuditLog.action == "track_played", models.AuditLog.detail.like(f'%"track_id": {t.id},%')
+    )
+    favorite = None
+    if user:
+        plays = plays.filter(models.AuditLog.username == user.username)
+        favorite = db.query(models.Favorite).filter_by(user_id=user.id, track_id=t.id).first() is not None
+    last = plays.order_by(models.AuditLog.created_at.desc()).first()
+
+    return TrackInfo(
+        id=t.id, titulo=t.titulo, artista_nome=t.artista_nome, album_titulo=t.album_titulo,
+        album_artista_nome=t.album_artista_nome, numero_faixa=t.numero_faixa, genero=t.genero, ano=t.ano,
+        caminho_arquivo=path, nome_arquivo=os.path.basename(path), pasta=os.path.dirname(path),
+        formato=t.formato, bitrate=t.bitrate, duracao_segundos=t.duracao_segundos,
+        tamanho_bytes=t.tamanho_bytes,
+        modificado_em=datetime.fromtimestamp(t.mtime, tz=timezone.utc) if t.mtime else None,
+        no_disco=on_disk, tamanho_em_disco=disk_size, modificado_em_disco=disk_mtime,
+        album_id=t.album_id, capa_origem=cover_origin, capa_arquivo=cover_file,
+        file_hash=t.file_hash, partial_hash=t.partial_hash,
+        fingerprint_caracteres=len(t.fingerprint) if t.fingerprint else None,
+        duplicate_of_id=t.duplicate_of_id, duplicate_of_titulo=original.titulo if original else None,
+        duplicate_method=t.duplicate_method, duplicate_confidence=t.duplicate_confidence,
+        is_duplicate_resolved=t.is_duplicate_resolved, copias=copies,
+        is_missing=t.is_missing, created_at=t.created_at, updated_at=t.updated_at,
+        favorita=favorite, playlists=[PlaylistRef(id=p.id, nome=p.nome) for p in playlists],
+        reproducoes=plays.count(), ultima_reproducao=last.created_at if last else None,
+    )
 
 
 @router.post("/bulk-metadata", response_model=BulkMetadataResult)

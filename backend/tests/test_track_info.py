@@ -1,0 +1,80 @@
+import os
+import tempfile
+import wave
+
+from fastapi.testclient import TestClient
+
+from app import models
+from app.database import SessionLocal
+from app.main import app
+from app.services import audit
+from app.services.scanner import apply_meta
+from tests.test_users import admin, make_user  # noqa: F401
+
+client = TestClient(app)
+
+
+def _wav(path: str) -> None:
+    with wave.open(path, "w") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(8000)
+        f.writeframes(b"\x00\x00" * 8000)
+
+
+def _track(path: str, size=None, mtime=None) -> int:
+    db = SessionLocal()
+    try:
+        t = models.Track(caminho_arquivo=path, is_deleted=False)
+        apply_meta(db, t, {
+            "titulo": "Informada", "artista": "Banda Info", "album": "Disco Info", "album_artista": None,
+            "numero_faixa": 3, "genero": "Rock", "ano": 2001, "formato": "wav",
+            "duracao_segundos": 1.0, "bitrate": 128, "tamanho_bytes": size, "mtime": mtime,
+        })
+        t.file_hash = "abc123"
+        db.add(t)
+        db.commit()
+        return t.id
+    finally:
+        db.close()
+
+
+def test_info_combines_database_disk_and_usage(admin):
+    path = os.path.join(tempfile.mkdtemp(prefix="info-"), "faixa.wav")
+    _wav(path)
+    st = os.stat(path)
+    tid = _track(path, st.st_size, st.st_mtime)
+    db = SessionLocal()
+    try:
+        pl = models.Playlist(nome="Minha", nome_normalizado=f"minha-{tid}")
+        db.add(pl)
+        db.flush()
+        db.add(models.PlaylistTrack(playlist_id=pl.id, track_id=tid, posicao=0))
+        db.add(models.Favorite(user_id=admin["id"], track_id=tid))
+        db.commit()
+    finally:
+        db.close()
+    audit.record(None, "track_played", username=admin["username"], target="x", detail={"track_id": tid, "dispositivo": "d"})
+
+    info = client.get(f"/api/tracks/{tid}/info", headers=admin["headers"]).json()
+    assert info["etiquetas"] == {"titulo": "Informada", "artista": "Banda Info", "album": "Disco Info",
+                                 "artista_do_album": "Banda Info", "numero_faixa": 3, "genero": "Rock", "ano": 2001}
+    assert info["arquivo"]["nome"] == "faixa.wav" and info["arquivo"]["formato"] == "wav"
+    assert info["disco"]["existe"] and info["disco"]["tamanho_bytes"] == st.st_size
+    assert info["disco"]["mudou_desde_o_scan"] is False
+    assert info["disco"]["taxa_amostragem_hz"] == 8000 and info["disco"]["canais"] == 1
+    assert info["identificacao"]["hash_completo"] == "abc123"
+    assert info["uso"]["favorita"] is True and [p["nome"] for p in info["uso"]["playlists"]] == ["Minha"]
+    assert info["uso"]["reproducoes"]["total"] == 1 and info["uso"]["reproducoes"]["ultima"]
+    assert info["capa"]["tem_capa"] is False and info["estado"]["arquivo_ausente"] is False
+
+
+def test_info_flags_changed_and_missing_files():
+    path = os.path.join(tempfile.mkdtemp(prefix="info-"), "x.wav")
+    _wav(path)
+    tid = _track(path, 1, 1.0)  # valores do scan não batem com o disco
+    assert client.get(f"/api/tracks/{tid}/info").json()["disco"]["mudou_desde_o_scan"] is True
+    gone = _track(path + ".sumiu", 1, 1.0)
+    d = client.get(f"/api/tracks/{gone}/info").json()["disco"]
+    assert d["existe"] is False and d["tamanho_bytes"] is None
+    assert client.get("/api/tracks/99999999/info").status_code == 404

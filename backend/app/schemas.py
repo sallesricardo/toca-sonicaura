@@ -396,3 +396,58 @@ class AuditPurgeResult(BaseModel):
     plays: int
     others: int
     deleted: bool
+
+
+class PlaylistRef(BaseModel):
+    id: int
+    nome: str
+
+
+class TrackInfo(BaseModel):
+    """Tudo o que o app sabe sobre uma faixa/arquivo (banco + uma olhada no disco)."""
+
+    id: int
+    # tags
+    titulo: str
+    artista_nome: Optional[str] = None
+    album_titulo: Optional[str] = None
+    album_artista_nome: Optional[str] = None
+    numero_faixa: Optional[int] = None
+    genero: Optional[str] = None
+    ano: Optional[int] = None
+    # arquivo
+    caminho_arquivo: str
+    nome_arquivo: str
+    pasta: str
+    formato: Optional[str] = None
+    bitrate: Optional[int] = None
+    duracao_segundos: Optional[float] = None
+    tamanho_bytes: Optional[int] = None  # o que o banco registrou no último scan
+    modificado_em: Optional[datetime] = None  # idem
+    no_disco: bool = False
+    tamanho_em_disco: Optional[int] = None
+    modificado_em_disco: Optional[datetime] = None
+    # capa
+    album_id: Optional[int] = None
+    capa_origem: Optional[str] = None  # "cache" (embutida) ou "pasta" (cover.jpg…)
+    capa_arquivo: Optional[str] = None
+    # identificação
+    file_hash: Optional[str] = None
+    partial_hash: Optional[str] = None
+    fingerprint_caracteres: Optional[int] = None
+    # duplicatas
+    duplicate_of_id: Optional[int] = None
+    duplicate_of_titulo: Optional[str] = None
+    duplicate_method: Optional[str] = None
+    duplicate_confidence: Optional[float] = None
+    is_duplicate_resolved: bool = False
+    copias: int = 0  # quantas outras faixas apontam esta como original
+    # biblioteca
+    is_missing: bool = False
+    created_at: datetime
+    updated_at: Optional[datetime] = None
+    # do usuário logado
+    favorita: Optional[bool] = None
+    playlists: List[PlaylistRef] = []
+    reproducoes: int = 0
+    ultima_reproducao: Optional[datetime] = None
