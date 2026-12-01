@@ -81,6 +81,12 @@ def get_current_user(
             detail="Usuário não encontrado.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if int(payload.get("ver", 0)) != user.token_version:  # senha trocada depois da emissão do token
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Sessão encerrada. Entre novamente.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
 
     if not user.is_active:
         raise HTTPException(
@@ -122,7 +128,7 @@ def _media_user(request: Request, db: Session) -> Optional[models.User]:
             headers={"WWW-Authenticate": "Bearer"},
         )
     user = db.query(models.User).filter(models.User.username == payload.get("sub")).first()
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or int(payload.get("ver", 0)) != user.token_version:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuário indisponível.")
     return user
 

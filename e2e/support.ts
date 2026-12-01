@@ -86,3 +86,9 @@ export async function openSettings(page: Page, section: "Lixeira" | "Organizar" 
   await page.getByRole("button", { name: "Configurações", exact: true }).click();
   await page.getByRole("navigation", { name: "Seções de configurações" }).getByRole("button", { name: section }).click();
 }
+
+/** Abre o menu de três pontinhos da faixa e escolhe a ação (ex.: "Editar metadados"). */
+export async function rowAction(page: Page, title: string, action: string): Promise<void> {
+  await page.getByRole("button", { name: `Ações de ${title}` }).first().click();
+  await page.getByRole("menuitem", { name: action }).click();
+}

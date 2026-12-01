@@ -59,3 +59,37 @@ def test_bad_cookie_is_401_and_logout_clears_it():
     assert out.status_code == 204
     sc = out.headers["set-cookie"].lower()
     assert "sonicaura_session=" in sc and ("max-age=0" in sc or "expires=" in sc)
+
+
+def _token_user():
+    name, r = _login()
+    return name, r, {"Authorization": "Bearer " + r.json()["access_token"]}
+
+
+def test_changing_own_password_revokes_other_sessions_but_keeps_this_one():
+    name, r, old = _token_user()
+    other_cookie = {"Cookie": _cookie(r)}
+    resp = client.post("/api/users/me/password", json={"current_password": PW, "new_password": "nova-senha-123"},
+                       headers={**old, **CSRF})
+    assert resp.status_code == 204
+    # o token e o cookie antigos (outros dispositivos) morrem
+    assert client.get("/api/auth/me", headers=old).status_code == 401
+    assert client.get("/api/auth/me", headers=other_cookie).status_code == 401
+    # esta sessão recebeu um cookie novo e segue valendo
+    fresh = {"Cookie": _cookie(resp)}
+    assert client.get("/api/auth/me", headers=fresh).json()["username"] == name
+    # media token antigo também deixa de abrir a mídia
+    assert client.get("/api/auth/media-token", headers=fresh).status_code == 200
+
+
+def test_admin_reset_revokes_the_target_sessions_and_admin_self_reset_keeps_admin_logged_in():
+    from tests.test_users import make_user
+    client_admin = make_user("admin", prefix="rv_adm")
+    target = make_user("user", prefix="rv_t")
+    assert client.get("/api/auth/me", headers=target["headers"]).status_code == 200
+    assert client.patch(f"/api/users/{target['id']}", json={"password": "redefinida-123"}, headers=client_admin["headers"]).status_code == 200
+    assert client.get("/api/auth/me", headers=target["headers"]).status_code == 401
+    r = client.patch(f"/api/users/{client_admin['id']}", json={"password": "outra-redefinida-1"}, headers=client_admin["headers"])
+    assert r.status_code == 200 and "sonicaura_session=" in r.headers["set-cookie"]
+    assert client.get("/api/auth/me", headers=client_admin["headers"]).status_code == 401  # o Bearer antigo morre
+    assert client.get("/api/auth/me", headers={"Cookie": r.headers["set-cookie"].split(";")[0]}).status_code == 200

@@ -9,7 +9,7 @@ from app.api.deps import client_ip, get_current_user, require_permission
 from app.database import get_db
 from app.schemas import AdminUserCreate, AdminUserUpdate, PasswordChange, UserListItem, UserRead
 from app.services import audit, ratelimit
-from app.services.auth import hash_password, verify_password
+from app.services.auth import hash_password, issue_session_token, set_session_cookie, verify_password
 from app.services.permissions import ROLES, ROLE_ADMIN, USERS_MANAGE, active_admins
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -97,10 +97,13 @@ def change_own_password(
         raise HTTPException(status_code=400, detail="A senha atual está incorreta.")
     ratelimit.clear(ip, user.username)
     user.hashed_password = hash_password(payload.new_password)
+    user.token_version += 1  # derruba as outras sessões; esta continua com um token novo
     db.commit()
     audit.record(db, "user_updated", username=user.username, target=user.username,
                  detail={"senha_alterada_pelo_proprio_usuario": True}, ip=ip)
-    return Response(status_code=204)
+    out = Response(status_code=204)
+    set_session_cookie(out, issue_session_token(user))
+    return out
 
 
 @router.patch("/{user_id}", response_model=UserRead)
@@ -108,6 +111,7 @@ def update_user(
     user_id: int,
     payload: AdminUserUpdate,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     admin: models.User = Depends(require_permission(USERS_MANAGE)),
 ):
@@ -135,6 +139,7 @@ def update_user(
             raise HTTPException(status_code=409, detail=LAST_ADMIN)
     if payload.password is not None:
         user.hashed_password = hash_password(payload.password)
+        user.token_version += 1  # as sessões abertas dessa conta deixam de valer
         changes["senha_redefinida"] = True
 
     if not changes:
@@ -142,6 +147,8 @@ def update_user(
     db.commit()
     db.refresh(user)
     audit.record(db, "user_updated", username=admin.username, target=user.username, detail=changes, ip=client_ip(request))
+    if user.id == admin.id and payload.password is not None:
+        set_session_cookie(response, issue_session_token(user))  # o admin não se desloga ao redefinir a própria senha
     return user
 
 

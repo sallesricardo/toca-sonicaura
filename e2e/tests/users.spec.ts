@@ -102,4 +102,7 @@ test("usuário comum: só a própria conta e a própria atividade", async ({ pag
   await page.getByLabel("Senha atual").fill("senha-da-maria-1");
   await page.getByRole("button", { name: "Trocar senha" }).click();
   await expect(page.getByText("Senha alterada.")).toBeVisible();
+  // esta sessão continua valendo (recebeu um cookie novo)
+  await page.reload();
+  await expect(page.getByRole("button", { name: /maria · Sair/ })).toBeVisible();
 });

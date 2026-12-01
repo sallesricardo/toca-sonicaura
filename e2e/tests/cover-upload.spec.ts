@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed } from "../support";
+import { openAndScan, seed, rowAction } from "../support";
 
 // PNG 1x1 vermelho
 const PNG = Buffer.from(
@@ -12,7 +12,7 @@ test("capa: escolher pela interface, aparecer e remover", async ({ page }) => {
   await openAndScan(page);
   await page.getByLabel("Buscar", { exact: true }).fill("hey jude");
   await expect(page.getByText("1 resultado(s)")).toBeVisible();
-  await page.getByRole("button", { name: /Editar metadados de Hey Jude/ }).click();
+  await rowAction(page, "Hey Jude", "Editar metadados");
   const dialog = page.getByRole("dialog");
 
   await dialog.getByLabel("Arquivo da capa").setInputFiles({ name: "capa.png", mimeType: "image/png", buffer: PNG });

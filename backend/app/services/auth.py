@@ -57,9 +57,23 @@ def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
 MEDIA_SCOPE = "media"
 
 
-def create_media_token(username: str) -> str:
+def create_media_token(username: str, version: int = 0) -> str:
     """Token só para ler áudio e capas: vai na URL e não vale para mais nada."""
     return create_access_token(
-        {"sub": username, "scope": MEDIA_SCOPE},
+        {"sub": username, "scope": MEDIA_SCOPE, "ver": version},
         expires_delta=timedelta(minutes=get_settings().MEDIA_TOKEN_EXPIRE_MINUTES),
     )
+
+
+def set_session_cookie(response, token: str) -> None:
+    """Grava o token no cookie de sessão do navegador (httpOnly, SameSite=Lax)."""
+    cfg = get_settings()
+    response.set_cookie(
+        cfg.SESSION_COOKIE_NAME, token,
+        max_age=cfg.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True, samesite="lax", secure=cfg.SESSION_COOKIE_SECURE, path="/",
+    )
+
+
+def issue_session_token(user) -> str:
+    return create_access_token(data={"sub": user.username, "ver": user.token_version})

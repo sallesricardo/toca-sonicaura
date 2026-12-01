@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openSettings, scanLibrary, seed, signUpViaScreen } from "../support";
+import { openSettings, scanLibrary, seed, signUpViaScreen, rowAction } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -12,7 +12,7 @@ test("cadastro pela tela de login e registro das ações na aba Atividade", asyn
 
   // uma ação administrativa já logado: mover uma faixa para a lixeira
   page.once("dialog", (d) => d.accept());
-  await page.getByRole("button", { name: /Mover Roxanne para a lixeira/ }).click();
+  await rowAction(page, "Roxanne", "Mover para a lixeira");
   await expect(page.getByText("“Roxanne” foi para a lixeira.")).toBeVisible();
 
   await openSettings(page, "Atividade");

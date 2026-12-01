@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAndScan, seed, openSettings } from "../support";
+import { openAndScan, seed, openSettings, rowAction } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -9,19 +9,19 @@ test("playlists: criar, adicionar, reordenar, tocar, renomear, salvar a fila e a
   await openAndScan(page);
 
   // cria a playlist já adicionando uma faixa
-  await page.getByRole("button", { name: "Adicionar Halo a uma playlist" }).click();
+  await rowAction(page, "Halo", "Adicionar à playlist");
   const dialog = page.getByRole("dialog", { name: "Adicionar à playlist" });
   await dialog.getByLabel("Nome da nova playlist").fill("Favoritas");
   await dialog.getByRole("button", { name: "Criar e adicionar" }).click();
   await expect(page.getByText("1 faixa(s) adicionada(s) a “Favoritas”")).toBeVisible();
 
   // adiciona outra a uma playlist existente
-  await page.getByRole("button", { name: "Adicionar Roxanne a uma playlist" }).click();
+  await rowAction(page, "Roxanne", "Adicionar à playlist");
   await page.getByRole("dialog", { name: "Adicionar à playlist" }).getByRole("button", { name: /Favoritas/ }).click();
   await expect(page.getByText("1 faixa(s) adicionada(s) a “Favoritas”").first()).toBeVisible();
 
   // repetir a mesma faixa não duplica
-  await page.getByRole("button", { name: "Adicionar Roxanne a uma playlist" }).click();
+  await rowAction(page, "Roxanne", "Adicionar à playlist");
   await page.getByRole("dialog", { name: "Adicionar à playlist" }).getByRole("button", { name: /Favoritas/ }).click();
   await expect(page.getByText("0 faixa(s) adicionada(s) a “Favoritas” (1 já estava lá)")).toBeVisible();
 

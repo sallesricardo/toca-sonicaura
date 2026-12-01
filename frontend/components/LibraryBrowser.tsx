@@ -18,6 +18,7 @@ import {
 import BulkEditDialog from "./BulkEditDialog";
 import FavoriteButton from "./FavoriteButton";
 import Cover from "./Cover";
+import RowMenu from "./RowMenu";
 
 const PAGE = 100;
 type View = "tracks" | "artists" | "albums";
@@ -119,8 +120,14 @@ function usePaged<T>(
   return { items, total, loading, error, more };
 }
 
-const iconBtn =
-  "rounded-full p-2 text-zinc-500 transition hover:bg-white/10 hover:text-white";
+const svg = (d: string) => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d={d} /></svg>
+);
+const svgQueue = svg("M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-4v-2h-2v2h-2v2h2v2h2v-2h2v-2z");
+const svgPlaylist = svg("M4 6h12v2H4zm0 4h12v2H4zm0 4h8v2H4zm13-1v3h-3v2h3v3h2v-3h3v-2h-3v-3z");
+const svgEdit = svg("M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z");
+const svgTrash = svg("M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z");
+
 const control =
   "rounded-full border border-white/10 bg-zinc-900 px-3 py-1.5 text-sm outline-none focus:border-emerald-400/60";
 
@@ -511,18 +518,16 @@ export default function LibraryBrowser(p: Props) {
                 {!selectMode && (
                   <>
                     {p.favorites && <FavoriteButton active={p.favorites.has(t.id)} title={t.titulo} onToggle={() => p.onToggleFavorite(t.id)} />}
-                    <button onClick={() => p.onEnqueue([t])} aria-label={`Adicionar ${t.titulo} à fila`} title="Adicionar à fila" className={iconBtn}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-4v-2h-2v2h-2v2h2v2h2v-2h2v-2z" /></svg>
-                    </button>
-                    <button onClick={() => p.onAddToPlaylist([t])} aria-label={`Adicionar ${t.titulo} a uma playlist`} title="Adicionar à playlist" className={iconBtn}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h12v2H4zm0 4h12v2H4zm0 4h8v2H4zm13-1v3h-3v2h3v3h2v-3h3v-2h-3v-3z" /></svg>
-                    </button>
-                    <button onClick={() => p.onEdit(t)} aria-label={`Editar metadados de ${t.titulo}`} title="Editar metadados" className={iconBtn}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z" /></svg>
-                    </button>
-                    <button onClick={() => p.onTrash(t)} aria-label={`Mover ${t.titulo} para a lixeira`} title="Mover para a lixeira" className={`${iconBtn} mr-2 hover:text-red-300`}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z" /></svg>
-                    </button>
+                    <RowMenu
+                      label={`Ações de ${t.titulo}`}
+                      className="mr-2"
+                      items={[
+                        { label: "Adicionar à fila", icon: svgQueue, onSelect: () => p.onEnqueue([t]) },
+                        { label: "Adicionar à playlist", icon: svgPlaylist, onSelect: () => p.onAddToPlaylist([t]) },
+                        { label: "Editar metadados", icon: svgEdit, onSelect: () => p.onEdit(t) },
+                        { label: "Mover para a lixeira", icon: svgTrash, onSelect: () => p.onTrash(t), danger: true },
+                      ]}
+                    />
                   </>
                 )}
               </li>

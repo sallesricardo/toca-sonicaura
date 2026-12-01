@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models
 from app.schemas import UserCreate, UserRead, Token, UserLogin
-from app.services.auth import hash_password, verify_password, create_access_token, create_media_token
+from app.services.auth import hash_password, verify_password, create_media_token, issue_session_token, set_session_cookie
 from app.config import get_settings
 from app.api.deps import get_current_user, client_ip, registration_open
 from app.services import audit, ratelimit
@@ -89,13 +89,8 @@ def login(request: Request, response: Response, payload: UserLogin, db: Session 
 
     ratelimit.clear(ip, username_clean)
     audit.record(db, "login_success", username=user.username, ip=ip)
-    access_token = create_access_token(data={"sub": user.username})
-    cfg = get_settings()
-    response.set_cookie(
-        cfg.SESSION_COOKIE_NAME, access_token,
-        max_age=cfg.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        httponly=True, samesite="lax", secure=cfg.SESSION_COOKIE_SECURE, path="/",
-    )
+    access_token = issue_session_token(user)
+    set_session_cookie(response, access_token)
     return {"access_token": access_token, "token_type": "bearer"}
 
 
@@ -120,6 +115,6 @@ def media_token(current_user: models.User = Depends(get_current_user)):
     from app.config import get_settings
 
     return {
-        "token": create_media_token(current_user.username),
+        "token": create_media_token(current_user.username, current_user.token_version),
         "expires_in": get_settings().MEDIA_TOKEN_EXPIRE_MINUTES * 60,
     }
