@@ -19,6 +19,8 @@ services:
     build: ./backend
     ports:
       - "${API_PORT:-8000}:8000"
+    expose:
+      - "8000"
     environment:
       DATABASE_URL: ${DB_URL:-postgresql+psycopg://${TOCA_USER:-tocauser}:${TOCA_PASS:-tocapass}@db:5432/${TOCA_DB:-tocadb}}
       MUSIC_DIR: /app/musicas
@@ -51,6 +53,7 @@ services:
       context: ./frontend
       args:
         NEXT_PUBLIC_API_URL: ${API_URL:-http://localhost:8000}
+        BACKEND_URL: http://backend:8000
     ports:
       - "${WEB_PORT:-3000}:3000"
     depends_on:

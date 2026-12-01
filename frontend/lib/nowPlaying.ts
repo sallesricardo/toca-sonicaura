@@ -1,4 +1,4 @@
-import { API_URL, getToken } from "./api";
+import { apiFetch } from "./api";
 
 const DEVICE_KEY = "sonicaura:device";
 
@@ -55,19 +55,15 @@ export type OtherDevice = {
   };
 };
 
-function headers(): Headers {
-  const h = new Headers({ "Content-Type": "application/json" });
-  const token = getToken();
-  if (token) h.set("Authorization", `Bearer ${token}`);
-  return h;
-}
+const JSON_HEADERS = { "Content-Type": "application/json" };
 
 /** Avisa o servidor do que está tocando. Silencioso: não pede login nem mostra erro. */
 export async function sendNowPlaying(beat: NowPlayingBeat): Promise<void> {
   try {
-    await fetch(`${API_URL}/api/now-playing`, {
+    await apiFetch(`/api/now-playing`, {
       method: "PUT",
-      headers: headers(),
+      silent: true,
+      headers: JSON_HEADERS,
       keepalive: true,
       body: JSON.stringify({ device_id: deviceId(), device_name: deviceName(), ...beat }),
     });
@@ -77,8 +73,9 @@ export async function sendNowPlaying(beat: NowPlayingBeat): Promise<void> {
 /** O que os outros dispositivos estão tocando (lista vazia em qualquer falha). */
 export async function fetchOtherDevices(signal?: AbortSignal): Promise<OtherDevice[]> {
   try {
-    const res = await fetch(`${API_URL}/api/now-playing?exclude=${encodeURIComponent(deviceId())}`, {
-      headers: headers(),
+    const res = await apiFetch(`/api/now-playing?exclude=${encodeURIComponent(deviceId())}`, {
+      silent: true,
+      headers: JSON_HEADERS,
       cache: "no-store",
       signal,
     });

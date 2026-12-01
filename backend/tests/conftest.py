@@ -24,7 +24,13 @@ Base.metadata.create_all(bind=engine)
 
 import shutil  # noqa: E402
 
+import httpx  # noqa: E402
 import pytest  # noqa: E402
+
+# O login agora grava um cookie de sessão. Os TestClient dos testes são compartilhados por módulo; se
+# guardassem esse cookie, um login "vazaria" para as requisições seguintes. Então o jar fica desligado
+# e test_session_cookie manda o cabeçalho Cookie explicitamente.
+httpx.Cookies.extract_cookies = lambda self, response: None
 
 
 @pytest.fixture

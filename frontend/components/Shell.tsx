@@ -6,7 +6,7 @@ import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
-import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, setToken, type Me, type Track } from "@/lib/api";
+import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type Track } from "@/lib/api";
 import Admin from "./Admin";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
 import { fetchFavoriteIds, setFavorite } from "@/lib/favorites";
@@ -142,7 +142,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   }
 
   function logout() {
-    setToken(null);
+    void apiLogout();
     setMe(null);
     if (onLogout) onLogout();
     else notify("ok", "Você saiu.");

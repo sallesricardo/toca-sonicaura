@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app import models
 from app.schemas import UserCreate, UserRead, Token, UserLogin
 from app.services.auth import hash_password, verify_password, create_access_token, create_media_token
+from app.config import get_settings
 from app.api.deps import get_current_user, client_ip, registration_open
 from app.services import audit, ratelimit
 from app.services.permissions import ROLE_ADMIN, ROLE_USER, active_admins
@@ -54,8 +55,8 @@ def register(request: Request, user_in: UserCreate, db: Session = Depends(get_db
 
 
 @router.post("/login", response_model=Token)
-def login(request: Request, payload: UserLogin, db: Session = Depends(get_db)):
-    """Autentica o usuário e retorna o token de acesso JWT Bearer."""
+def login(request: Request, response: Response, payload: UserLogin, db: Session = Depends(get_db)):
+    """Autentica o usuário: devolve o token JWT Bearer e grava a sessão num cookie httpOnly."""
     username_clean = payload.username.strip()
     ip = client_ip(request)
     wait = ratelimit.retry_after(ip, username_clean)
@@ -89,7 +90,22 @@ def login(request: Request, payload: UserLogin, db: Session = Depends(get_db)):
     ratelimit.clear(ip, username_clean)
     audit.record(db, "login_success", username=user.username, ip=ip)
     access_token = create_access_token(data={"sub": user.username})
+    cfg = get_settings()
+    response.set_cookie(
+        cfg.SESSION_COOKIE_NAME, access_token,
+        max_age=cfg.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True, samesite="lax", secure=cfg.SESSION_COOKIE_SECURE, path="/",
+    )
     return {"access_token": access_token, "token_type": "bearer"}
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(response: Response):
+    """Encerra a sessão do navegador (apaga o cookie). Não exige login: sair sempre funciona."""
+    cfg = get_settings()
+    response.delete_cookie(cfg.SESSION_COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=cfg.SESSION_COOKIE_SECURE)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
 
 
 @router.get("/me", response_model=UserRead)

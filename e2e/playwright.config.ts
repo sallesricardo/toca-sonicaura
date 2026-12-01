@@ -27,10 +27,10 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      // NEXT_PUBLIC_* é gravado no build: precisa apontar para o backend de teste
+      // o destino do proxy (/api/* -> backend) é gravado no build: precisa apontar para o backend de teste
       command: `npm run build && npm run start -- -p ${FRONTEND_PORT}`,
       cwd: frontendDir,
-      env: { NEXT_PUBLIC_API_URL: API },
+      env: { BACKEND_URL: API },
       url: WEB,
       reuseExistingServer: !process.env.CI,
       timeout: 300_000,

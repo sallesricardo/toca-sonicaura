@@ -1,14 +1,17 @@
 services:
   backend:
     build: ./backend
-    ports:
-      - "8000:8000"
+    # Sem "ports": só o frontend (que repassa /api/*) precisa alcançar o backend. Para chamar a API
+    # direto de fora, publique "8000:8000".
+    expose:
+      - "8000"
     environment:
       DATABASE_URL: sqlite:////app/data/catalog.db
       MUSIC_DIR: /app/musicas
       TRASH_DIR: /app/trash
       COVERS_DIR: /app/data/covers
       CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      # Atrás de HTTPS, ligue também: SESSION_COOKIE_SECURE: "true"
     volumes:
       # Sua biblioteca de músicas (altere o caminho da esquerda)
       - ${MUSIC_HOST_DIR:-./musicas}:/app/musicas
@@ -19,7 +22,7 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
+        BACKEND_URL: http://backend:8000
     ports:
       - "3000:3000"
     depends_on:

@@ -1,34 +1,26 @@
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-).replace(/\/$/, "");
+/** Vazio = mesma origem: o Next repassa /api/* ao backend (ver next.config.ts). */
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
-
-const TOKEN_KEY = "sonicaura:token";
 export const UNAUTHORIZED_EVENT = "sonicaura:unauthorized";
 
-export function getToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
+// A sessão vive num cookie httpOnly que o backend grava no login; o JavaScript não vê o token.
+// Métodos que alteram dados mandam este cabeçalho (proteção CSRF do backend).
+const CSRF_HEADERS = { "X-Requested-With": "sonicaura" };
 
-export function setToken(token: string | null): void {
-  try {
-    if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
-  } catch {}
-}
+// Versões antigas guardavam o token no localStorage: apaga o resto, se houver.
+try {
+  if (typeof localStorage !== "undefined") localStorage.removeItem("sonicaura:token");
+} catch {}
 
-/** fetch com o token (se houver). Um 401 limpa um token inválido e avisa a UI para pedir login. */
-export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = getToken();
-  const headers = new Headers(init.headers);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const res = await fetch(`${API_URL}${path}`, { ...init, headers });
-  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/auth/login")) {
-    if (token) setToken(null);
+type ApiInit = RequestInit & { silent?: boolean };
+
+/** fetch com o cookie de sessão. Um 401 avisa a UI para pedir login (a menos que `silent`). */
+export async function apiFetch(path: string, init: ApiInit = {}): Promise<Response> {
+  const { silent, ...rest } = init;
+  const headers = new Headers(rest.headers);
+  for (const [k, v] of Object.entries(CSRF_HEADERS)) headers.set(k, v);
+  const res = await fetch(`${API_URL}${path}`, { ...rest, headers, credentials: "include" });
+  if (res.status === 401 && !silent && typeof window !== "undefined" && !path.startsWith("/api/auth/login")) {
     window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
   return res;
@@ -216,7 +208,7 @@ export async function fetchAudit(
   return res.json();
 }
 
-/** Entra e guarda o token. Devolve o nome do usuário. */
+/** Entra (o backend grava o cookie de sessão). Devolve o nome do usuário. */
 export async function login(username: string, password: string): Promise<string> {
   const res = await apiFetch(`/api/auth/login`, {
     method: "POST",
@@ -224,9 +216,12 @@ export async function login(username: string, password: string): Promise<string>
     body: JSON.stringify({ username, password }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, "Falha ao entrar"));
-  const body = await res.json();
-  setToken(body.access_token);
   return username.trim();
+}
+
+/** Encerra a sessão (apaga o cookie). */
+export async function logout(): Promise<void> {
+  await apiFetch(`/api/auth/logout`, { method: "POST", silent: true }).catch(() => {});
 }
 
 export async function register(username: string, password: string): Promise<void> {
@@ -247,9 +242,8 @@ export async function register(username: string, password: string): Promise<void
 export type Me = { username: string; role: "admin" | "user" };
 
 export async function fetchMe(): Promise<Me | null> {
-  if (!getToken()) return null;
-  const res = await apiFetch(`/api/auth/me`, { cache: "no-store" });
-  if (!res.ok) return null;
+  const res = await apiFetch(`/api/auth/me`, { cache: "no-store", silent: true }).catch(() => null);
+  if (!res || !res.ok) return null;
   const body = await res.json();
   return { username: body.username, role: body.role === "admin" ? "admin" : "user" };
 }
@@ -344,34 +338,6 @@ export async function fetchSuggestions(
   return res.json();
 }
 
-// <audio> e <img> não enviam o cabeçalho Authorization: com login obrigatório, áudio e capas vão com um
-// token de mídia (escopo restrito, só leitura de áudio/capas) no endereço.
-let mediaToken: string | null = null;
-
-export function setMediaToken(token: string | null): void {
-  mediaToken = token;
-}
-
-function withMedia(url: string): string {
-  return mediaToken ? `${url}?token=${encodeURIComponent(mediaToken)}` : url;
-}
-
-/** Busca um token de mídia novo (vale 24 h). false = não foi possível (sem login, sem backend). */
-export async function refreshMediaToken(): Promise<boolean> {
-  if (!getToken()) {
-    mediaToken = null;
-    return false;
-  }
-  try {
-    const res = await apiFetch(`/api/auth/media-token`, { cache: "no-store" });
-    if (!res.ok) return false;
-    mediaToken = (await res.json()).token;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const coverRev = new Map<number, number>();
 
 /** Muda a URL da capa para o navegador buscá-la de novo depois de uma troca. */
@@ -381,7 +347,7 @@ export function bumpCover(albumId: number): void {
 
 export function coverUrl(albumId: number): string {
   const rev = coverRev.get(albumId);
-  const url = withMedia(`${API_URL}/api/albums/${albumId}/cover`);
+  const url = `${API_URL}/api/albums/${albumId}/cover`;
   return rev ? `${url}${url.includes("?") ? "&" : "?"}v=${rev}` : url;
 }
 
@@ -489,7 +455,7 @@ export function parseServerDate(iso: string): Date {
 }
 
 export function streamUrl(trackId: number): string {
-  return withMedia(`${API_URL}/api/stream/${trackId}`);
+  return `${API_URL}/api/stream/${trackId}`;
 }
 
 export function formatTime(seconds: number | null | undefined): string {

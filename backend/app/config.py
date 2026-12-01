@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     MEDIA_TOKEN_EXPIRE_MINUTES: int = 60 * 24
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 dias
+
+    # Sessão do navegador: o login também grava o token num cookie httpOnly (o JavaScript não o lê).
+    # Atrás de HTTPS, ligue SESSION_COOKIE_SECURE=true.
+    SESSION_COOKIE_NAME: str = "sonicaura_session"
+    SESSION_COOKIE_SECURE: bool = False
     # Limite de tentativas de login por IP+usuário na janela (0 desliga)
     LOGIN_MAX_ATTEMPTS: int = 5
     LOGIN_WINDOW_SECONDS: int = 300

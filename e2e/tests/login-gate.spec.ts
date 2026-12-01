@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { API } from "../env";
+import { API, WEB } from "../env";
 import { openAndScan, seed, TEST_PASSWORD, TEST_USER } from "../support";
 
 test.beforeEach(async () => {
@@ -46,16 +46,27 @@ test("entrar, manter a sessão ao recarregar e sair volta à tela de login", asy
   await expect(page.getByRole("button", { name: /tester · Sair/ })).toBeVisible();
 });
 
-test("áudio e capas funcionam logado (token de mídia) e a sessão que cai volta ao login", async ({ page }) => {
+test("sessão por cookie httpOnly: áudio/capas sem token na URL, seek pelo proxy e sessão que cai volta ao login", async ({ page }) => {
   await openAndScan(page);
   await page.getByRole("button", { name: /Halo/ }).first().click();
   await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
   const src = await page.locator("audio").evaluate((a: HTMLAudioElement) => a.currentSrc);
-  expect(src).toContain("/api/stream/");
-  expect(src).toContain("token=");
+  expect(src).toContain(`${WEB}/api/stream/`); // mesma origem, via proxy do Next
+  expect(src).not.toContain("token=");
 
-  // token de acesso apagado/invalidado no meio do uso: a próxima chamada leva à tela de login
-  await page.evaluate(() => localStorage.setItem("sonicaura:token", "invalido"));
+  // o token não está ao alcance do JavaScript
+  expect(await page.evaluate(() => document.cookie)).not.toContain("sonicaura_session");
+  expect(await page.evaluate(() => localStorage.getItem("sonicaura:token"))).toBeNull();
+  const cookie = (await page.context().cookies()).find((c) => c.name === "sonicaura_session");
+  expect(cookie?.httpOnly).toBe(true);
+
+  // Range (seek) atravessa o proxy
+  const ranged = await page.request.get(src, { headers: { Range: "bytes=0-99" } });
+  expect(ranged.status()).toBe(206);
+  expect((await ranged.body()).length).toBe(100);
+
+  // sessão invalidada no meio do uso: a próxima chamada leva à tela de login
+  await page.context().addCookies([{ name: "sonicaura_session", value: "invalido", url: WEB }]);
   await page.getByRole("button", { name: "Playlists", exact: true }).click(); // dispara chamadas à API
   await expect(page.getByLabel("Usuário")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByText("Sua sessão terminou")).toBeVisible();

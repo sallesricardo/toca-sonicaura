@@ -131,7 +131,7 @@ Acesse a API e documentação interativa em: `http://localhost:8000/docs`.
 
 ```bash
 cd frontend
-cp .env.example .env.local   # NEXT_PUBLIC_API_URL=http://localhost:8000
+cp .env.example .env.local   # BACKEND_URL=http://localhost:8000 (destino do proxy /api/*)
 npm install
 npm run dev
 ```
@@ -145,7 +145,7 @@ Abra `http://localhost:3000`, clique em **Escanear biblioteca** e toque uma faix
 MUSIC_HOST_DIR=/caminho/das/suas/musicas docker compose up --build
 ```
 
-Frontend em `http://localhost:3000` e API em `http://localhost:8000/docs`. O banco fica em
+Frontend em `http://localhost:3000`; o backend não é publicado (o frontend repassa `/api/*` para ele; para ver `/docs`, publique a porta `8000:8000` no `docker-compose.yml`). O banco fica em
 `./data/backend` e a lixeira em `./data/trash`. A imagem do backend instala o `uv` pelo PyPI
 (não depende do `ghcr.io`) e traz `ffmpeg` e `libchromaprint` para o fingerprint acústico.
 
@@ -193,9 +193,14 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `ALLOW_REGISTRATION` | _(vazio = automático)_ | `true`/`false` força o cadastro aberto/fechado. Automático: com login obrigatório só a **primeira conta** (a do administrador) se cadastra sozinha; as demais são criadas em Admin → Usuários. Sem login obrigatório o cadastro é livre. |
 | `SECRET_KEY` | _(gerada)_ | Segredo do JWT. Sem valor, uma chave aleatória é criada uma vez e guardada em `SECRET_KEY_FILE` (padrão `./data/secret_key`, no volume `data/`): **mantenha esse arquivo** ou os logins caem. Para usar a sua: `python -c "import secrets; print(secrets.token_urlsafe(48))"`. |
 | `SECRET_KEY_FILE` | `./data/secret_key` | Onde guardar a chave gerada automaticamente. |
-| `MEDIA_TOKEN_EXPIRE_MINUTES` | `1440` | Validade do token de mídia (ver abaixo). |
+| `MEDIA_TOKEN_EXPIRE_MINUTES` | `1440` | Validade do token de mídia (só para clientes de API; o navegador usa o cookie). |
+| `SESSION_COOKIE_NAME` / `SESSION_COOKIE_SECURE` | `sonicaura_session` / `false` | Cookie de sessão do navegador (`httpOnly`, `SameSite=Lax`). Atrás de HTTPS, use `SESSION_COOKIE_SECURE=true`. |
 | `AUDIT_PLAY_RETENTION_DAYS` / `AUDIT_RETENTION_DAYS` | `90` / `365` | Retenção do log de atividade: "começou a ouvir" e as demais ações. Apagado ao iniciar e a cada 24 h; `0` guarda para sempre. |
 | `LOGIN_MAX_ATTEMPTS` / `LOGIN_WINDOW_SECONDS` | `5` / `300` | Falhas de login permitidas por IP+usuário na janela; depois, `429` com `Retry-After`. `0` desliga. |
+
+**Sessão e proxy.** O navegador só conversa com o frontend: o Next repassa `/api/*` ao backend (`rewrites`, destino em `BACKEND_URL`, **gravado no build**), então não há CORS e o `<audio>`/`<img>` enviam o cookie sozinhos. O token de sessão fica num cookie `httpOnly` (o JavaScript não o lê; nada no `localStorage`). Chamadas que alteram dados feitas só com o cookie precisam do cabeçalho `X-Requested-With: sonicaura` (proteção CSRF, além de `SameSite=Lax`); com `Authorization: Bearer` não precisa. Sair apaga o cookie, mas um token já emitido continua válido até expirar (7 dias) — só desativar/excluir a conta tem efeito imediato.
+
+**IP do cliente atrás do proxy.** Como o backend vê o servidor Next como origem, o IP gravado na atividade e usado no limite de login seria o do Next. Se houver um proxy reverso na frente (Caddy, nginx…) que envie `X-Forwarded-For`, o Next o repassa; informe em `TRUSTED_PROXIES` o endereço/rede do servidor Next (ex.: `172.18.0.0/16` no Docker) para o backend confiar nele.
 
 ---
 
@@ -203,7 +208,8 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 
 | Método | Caminho | Descrição |
 |--------|---------|-----------|
-| `POST` | `/api/auth/login` | Autenticação de usuário com geração de token JWT |
+| `POST` | `/api/auth/login` | Autenticação: devolve o token JWT e grava a sessão num cookie `httpOnly` (o navegador usa o cookie; clientes de API podem usar `Authorization: Bearer`) |
+| `POST` | `/api/auth/logout` | Apaga o cookie de sessão |
 | `GET` | `/api/auth/me` | Retorna dados do usuário autenticado |
 | `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |
 | `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |
@@ -214,7 +220,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
 | `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
 | `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
-| `GET` | `/api/auth/media-token` | Token de escopo restrito (só áudio e capas, só GET) para usar em `?token=` nas URLs de `/api/stream/{id}` e `/api/albums/{id}/cover`, já que `<audio>` e `<img>` não enviam o cabeçalho `Authorization`. Não vale para nenhuma outra rota |
+| `GET` | `/api/auth/media-token` | (para clientes de API; o app web não usa mais, o cookie vale para `<audio>`/`<img>`) Token de escopo restrito (só áudio e capas, só GET) para usar em `?token=` nas URLs de `/api/stream/{id}` e `/api/albums/{id}/cover`, já que `<audio>` e `<img>` não enviam o cabeçalho `Authorization`. Não vale para nenhuma outra rota |
 | `GET` | `/api/favorites/ids` | Ids das favoritas de quem está logado (cada usuário tem as suas) |
 | `PUT` / `DELETE` | `/api/favorites/{track_id}` | Marca / desmarca como favorita (repetir não faz mal) |
 | `GET` / `POST` | `/api/users` | Só admin: lista e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |

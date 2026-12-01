@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { UNAUTHORIZED_EVENT, fetchMe, refreshMediaToken, setMediaToken, setToken, type Me } from "@/lib/api";
+import { UNAUTHORIZED_EVENT, fetchMe, type Me } from "@/lib/api";
 import { useHealth } from "@/lib/useHealth";
 import LoginScreen from "./LoginScreen";
 import Shell from "./Shell";
 
 type Phase = "checking" | "login" | "ready";
-
-const MEDIA_REFRESH_MS = 60 * 60 * 1000; // o token de mídia vale 24 h; renova a cada hora
 
 /** Porta de entrada: com login obrigatório, nada do app é montado antes de entrar. */
 export default function AuthGate() {
@@ -20,14 +18,12 @@ export default function AuthGate() {
 
   const enter = useCallback(async () => {
     const profile = await fetchMe();
-    if (profile && (await refreshMediaToken())) {
+    if (profile) {
       setMe(profile);
       setNotice(null);
       setPhase("ready");
       return true;
     }
-    setToken(null);
-    setMediaToken(null);
     setMe(null);
     setPhase("login");
     return false;
@@ -49,7 +45,6 @@ export default function AuthGate() {
   useEffect(() => {
     if (!loginRequired) return;
     const onUnauthorized = () => {
-      setMediaToken(null);
       setMe(null);
       setNotice("Sua sessão terminou. Entre novamente.");
       setPhase("login");
@@ -58,20 +53,13 @@ export default function AuthGate() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, [loginRequired]);
 
-  useEffect(() => {
-    if (phase !== "ready" || !loginRequired) return;
-    const t = setInterval(() => void refreshMediaToken(), MEDIA_REFRESH_MS);
-    return () => clearInterval(t);
-  }, [phase, loginRequired]);
-
   if (phase === "ready")
     return (
       <Shell
         initialMe={me}
         loginRequired={loginRequired}
         onLogout={() => {
-          setMediaToken(null);
-          setMe(null);
+              setMe(null);
           setNotice(null);
           setPhase("login");
         }}

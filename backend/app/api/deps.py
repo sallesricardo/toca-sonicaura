@@ -18,10 +18,32 @@ def get_session() -> Generator:
     yield from get_db()
 
 
+CSRF_HEADER = "x-requested-with"
+CSRF_VALUE = "sonicaura"
+_SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def _request_token(request: Request, header_token: Optional[str]) -> Optional[str]:
+    """Token do cabeçalho Authorization (clientes de API) ou, na falta dele, o cookie de sessão.
+
+    Autenticar só pelo cookie em métodos que alteram dados exige o cabeçalho
+    `X-Requested-With: sonicaura`: um site de fora não consegue mandá-lo (CSRF), além de o cookie
+    ser SameSite=Lax.
+    """
+    if header_token:
+        return header_token
+    cookie = request.cookies.get(get_settings().SESSION_COOKIE_NAME)
+    if cookie and request.method not in _SAFE_METHODS and request.headers.get(CSRF_HEADER) != CSRF_VALUE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Requisição recusada (proteção CSRF).")
+    return cookie
+
+
 def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    request: Request,
+    header_token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> models.User:
+    token = _request_token(request, header_token)
     if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -107,13 +129,14 @@ def _media_user(request: Request, db: Session) -> Optional[models.User]:
 
 def get_optional_user(
     request: Request,
-    token: str = Depends(oauth2_scheme),
+    header_token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> Optional[models.User]:
-    """Usuário do token, ou None sem token. Token inválido continua sendo 401."""
+    """Usuário do token/cookie, ou None sem credencial. Credencial inválida continua sendo 401."""
+    token = _request_token(request, header_token)
     if not token:
         return _media_user(request, db)
-    return get_current_user(token=token, db=db)
+    return get_current_user(request=request, header_token=token, db=db)
 
 
 def require_login_for_all(

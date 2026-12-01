@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import { expect, type BrowserContext, type Page } from "@playwright/test";
-import { API, backendDir, backendEnv, python, workDir } from "./env";
+import { API, WEB, backendDir, backendEnv, python, workDir } from "./env";
 
 /** Espera o backend terminar qualquer scan/detecção em andamento (do teste anterior). */
 async function waitScanIdle(): Promise<void> {
@@ -49,15 +49,14 @@ export async function authHeaders(): Promise<{ Authorization: string }> {
   return { Authorization: `Bearer ${await authToken()}` };
 }
 
-/** Deixa a página (ou o contexto) já logada: o app só mostra a tela de login sem token. */
+/** Deixa a página (ou o contexto) já logada: entra pelo próprio endereço do app (passa pelo proxy do
+ *  Next) e o cookie de sessão fica no contexto. O app só mostra a tela de login sem a sessão. */
 export async function authenticate(target: Page | BrowserContext, username = TEST_USER): Promise<void> {
-  const token = await authToken(username);
   const ctx = "context" in target && typeof target.context === "function" ? target.context() : (target as BrowserContext);
-  await ctx.addInitScript((t) => {
-    try {
-      if (!localStorage.getItem("sonicaura:token")) localStorage.setItem("sonicaura:token", t);
-    } catch {}
-  }, token);
+  const data = { username, password: TEST_PASSWORD };
+  await ctx.request.post(`${WEB}/api/auth/register`, { data }).catch(() => {});
+  const res = await ctx.request.post(`${WEB}/api/auth/login`, { data });
+  if (!res.ok()) throw new Error(`login de teste falhou (HTTP ${res.status()})`);
 }
 
 /** Clica em "Escanear biblioteca" e espera as faixas aparecerem. */
