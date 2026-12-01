@@ -4,13 +4,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app import models
-from app.api.deps import client_ip, require_user_if_protected
+from app.api.deps import client_ip, permission_if_protected
 from app.config import get_settings
 from app.services import audit
 from app.database import get_db
 from app.schemas import OrganizeMove, OrganizeRequest, OrganizeResult
 from app.services.organizer import OrganizeError, Plan, TemplateError, build_plan, execute_plan
 from app.services.scan_manager import scan_state
+
+from app.services.permissions import LIBRARY_MANAGE
 
 router = APIRouter(prefix="/organize", tags=["organize"])
 
@@ -40,7 +42,7 @@ def organize(
     body: Optional[OrganizeRequest] = None,
     dry_run: bool = Query(True, description="true = só simula (padrão). false = executa."),
     db: Session = Depends(get_db),
-    user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
 ):
     """Organiza os arquivos da biblioteca segundo um template de pastas/nomes.
 

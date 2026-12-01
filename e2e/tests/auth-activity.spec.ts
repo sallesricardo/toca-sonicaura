@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAdmin, scanLibrary, seed, signUpViaScreen } from "../support";
+import { openSettings, scanLibrary, seed, signUpViaScreen } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -15,7 +15,7 @@ test("cadastro pela tela de login e registro das ações na aba Atividade", asyn
   await page.getByRole("button", { name: /Mover Roxanne para a lixeira/ }).click();
   await expect(page.getByText("“Roxanne” foi para a lixeira.")).toBeVisible();
 
-  await openAdmin(page, "Atividade");
+  await openSettings(page, "Atividade");
   const rows = page.locator("li");
   await expect(rows.getByText("Login", { exact: true }).first()).toBeVisible();
   await expect(rows.getByText("Enviada à lixeira").first()).toBeVisible();
@@ -34,6 +34,6 @@ test("senha errada é recusada e fica registrada como login falho", async ({ pag
   await expect(page.getByRole("alert").filter({ hasText: "incorretos" })).toBeVisible();
   // o registro só é visível para quem está logado: cria a conta e confere na Atividade
   await signUpViaScreen(page);
-  await openAdmin(page, "Atividade");
+  await openSettings(page, "Atividade");
   await expect(page.locator("li").getByText("Login falhou").first()).toBeVisible();
 });

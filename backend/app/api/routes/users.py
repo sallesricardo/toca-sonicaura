@@ -5,11 +5,11 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
-from app.api.deps import client_ip, require_permission
+from app.api.deps import client_ip, get_current_user, require_permission
 from app.database import get_db
-from app.schemas import AdminUserCreate, AdminUserUpdate, UserListItem, UserRead
-from app.services import audit
-from app.services.auth import hash_password
+from app.schemas import AdminUserCreate, AdminUserUpdate, PasswordChange, UserListItem, UserRead
+from app.services import audit, ratelimit
+from app.services.auth import hash_password, verify_password
 from app.services.permissions import ROLES, ROLE_ADMIN, USERS_MANAGE, active_admins
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -76,6 +76,31 @@ def create_user(
     db.refresh(user)
     audit.record(db, "user_created", username=admin.username, target=user.username, detail={"papel": role}, ip=client_ip(request))
     return user
+
+
+@router.post("/me/password", status_code=204)
+def change_own_password(
+    payload: PasswordChange,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Qualquer usuário troca a própria senha, informando a atual (com o mesmo limite de tentativas do login)."""
+    ip = client_ip(request)
+    wait = ratelimit.retry_after(ip, user.username)
+    if wait:
+        raise HTTPException(
+            status_code=429, detail=f"Muitas tentativas. Tente novamente em {wait} s.", headers={"Retry-After": str(wait)}
+        )
+    if not verify_password(payload.current_password, user.hashed_password):
+        ratelimit.record_failure(ip, user.username)
+        raise HTTPException(status_code=400, detail="A senha atual está incorreta.")
+    ratelimit.clear(ip, user.username)
+    user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    audit.record(db, "user_updated", username=user.username, target=user.username,
+                 detail={"senha_alterada_pelo_proprio_usuario": True}, ip=ip)
+    return Response(status_code=204)
 
 
 @router.patch("/{user_id}", response_model=UserRead)

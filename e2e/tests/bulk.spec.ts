@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { API } from "../support-api";
-import { openAndScan, seed, openAdmin, authHeaders } from "../support";
+import { openAndScan, seed, openSettings, authHeaders } from "../support";
 
 test("ações em massa: lixeira e restauração de várias faixas", async ({ page }) => {
   await seed();
@@ -14,7 +14,7 @@ test("ações em massa: lixeira e restauração de várias faixas", async ({ pag
   await expect(page.getByText("2 faixa(s) movidas para a lixeira.")).toBeVisible();
   await expect(page.getByText("4 resultado(s)")).toBeVisible();
 
-  await openAdmin(page, "Lixeira");
+  await openSettings(page, "Lixeira");
   await expect(page.getByText("2 arquivo(s) na lixeira")).toBeVisible();
   await page.getByLabel("Selecionar todas").check();
   await page.getByRole("button", { name: "Restaurar selecionadas" }).click();

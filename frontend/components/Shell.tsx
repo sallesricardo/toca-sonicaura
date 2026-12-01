@@ -7,10 +7,9 @@ import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type Track } from "@/lib/api";
-import Admin from "./Admin";
+import Settings from "./Settings";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
 import { fetchFavoriteIds, setFavorite } from "@/lib/favorites";
-import Duplicates from "./Duplicates";
 import EditDialog from "./EditDialog";
 import HelpDialog from "./HelpDialog";
 import LibraryBrowser from "./LibraryBrowser";
@@ -21,7 +20,7 @@ import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
 import ScanBar from "./ScanBar";
 
-type Tab = "library" | "playlists" | "duplicates" | "admin";
+type Tab = "library" | "playlists" | "settings";
 type Notice = { kind: "ok" | "error"; text: string };
 
 type ShellProps = {
@@ -232,8 +231,18 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
           <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 sm:order-none sm:mx-0 sm:mr-auto sm:w-auto sm:px-0" aria-label="Seções">
             {tabBtn("library", "Biblioteca")}
             {tabBtn("playlists", "Playlists")}
-            {tabBtn("duplicates", "Duplicatas")}
-            {tabBtn("admin", "Admin")}
+            <button
+              onClick={() => setTab("settings")}
+              aria-current={tab === "settings" ? "page" : undefined}
+              aria-label="Configurações"
+              title="Configurações"
+              className={`shrink-0 rounded-full px-2.5 py-1.5 transition ${tab === "settings" ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
           </nav>
           <div className="ml-auto flex items-center gap-2 sm:ml-0">
             <button
@@ -315,24 +324,19 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             onChanged={bumpPlaylists}
           />
         </div>
-        <div hidden={tab !== "duplicates"}>
-          <Duplicates
+        <div hidden={tab !== "settings"}>
+          <Settings
+            active={tab === "settings"}
             dataVersion={dataVersion}
-            scanning={running}
+            busy={running}
+            canManage={me?.role === "admin" || !health.authRequired}
+            isAdmin={me?.role === "admin"}
+            username={user}
+            role={me?.role ?? null}
             currentId={pq.current?.id ?? null}
             playing={playing}
             onPlay={pq.play}
             onDetect={() => start("detect")}
-            onChanged={bump}
-          />
-        </div>
-        <div hidden={tab !== "admin"}>
-          <Admin
-            active={tab === "admin"}
-            dataVersion={dataVersion}
-            busy={running}
-            isAdmin={me?.role === "admin"}
-            username={user}
             onChanged={bump}
             onNotice={notify}
             onSelfChanged={refreshMe}

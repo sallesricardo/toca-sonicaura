@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.config import get_settings
-from app.api.deps import client_ip, require_user_if_protected
+from app.api.deps import client_ip, permission_if_protected
 from app.database import get_db
 from app.services import audit
 from app.schemas import (
@@ -20,11 +20,13 @@ from app.schemas import (
 from app.services.scan_manager import scan_state, start_scan
 from app.services.trash import move_to_trash, undo_move
 
+from app.services.permissions import LIBRARY_MANAGE
+
 router = APIRouter(prefix="/duplicates", tags=["duplicates"])
 
 
 @router.get("", response_model=List[DuplicateGroup])
-def list_duplicates(db: Session = Depends(get_db)):
+def list_duplicates(db: Session = Depends(get_db), _user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE))):
     """Grupos de duplicatas pendentes: a faixa recomendada + as duplicatas dela."""
     dups = (
         db.query(models.Track)
@@ -68,7 +70,7 @@ def list_duplicates(db: Session = Depends(get_db)):
 def detect(
     request: Request,
     db: Session = Depends(get_db),
-    user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
 ):
     """Recalcula as duplicatas em segundo plano (sem reescanear o disco).
 
@@ -85,7 +87,7 @@ def resolve(
     track_id: int,
     body: ResolveRequest,
     db: Session = Depends(get_db),
-    user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
 ):
     """Resolve uma duplicata. `track_id` é o id da faixa marcada como duplicata."""
     dup = (

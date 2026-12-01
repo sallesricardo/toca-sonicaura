@@ -33,15 +33,15 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 ### Duplicatas e Qualidade
 - [x] Detecção em 4 camadas: nome+tamanho, hash parcial (início/fim), hash completo e fingerprint acústico (`chromaprint`).
 - [x] Heurística de sugestão de original vs duplicata (sem perdas > bitrate > metadados > tamanho > mais antiga).
-- [x] Resolução interativa de duplicatas pelo usuário (manter, inverter ou ignorar falso positivo), com aba "Duplicatas" no frontend.
+- [x] Resolução interativa de duplicatas pelo usuário (manter, inverter ou ignorar falso positivo), com a seção "Duplicatas" das Configurações (engrenagem) no frontend.
 
 ### Metadados e Organização
 - [x] Edição de metadados com gravação física nos arquivos de áudio (MP3, FLAC, M4A, OGG e WAV com ID3), pela interface ou por `PATCH /api/tracks/{id}/metadata`.
 - [x] Sugestão de autocompletar para artistas e álbuns existentes (`GET /api/suggestions`, sem acentos e tolerante a erros de digitação).
-- [x] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run` + `plan_hash`); seção "Organizar" da aba Admin.
+- [x] Organização automática de arquivos com regras configuráveis, sanitização de caminhos e pré-visualização obrigatória (`dry_run` + `plan_hash`); seção "Organizar" das Configurações.
 
 ### Segurança e Interface
-- [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; seção "Lixeira" da aba Admin.
+- [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; seção "Lixeira" das Configurações.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - **Tela de login antes de tudo**: sem sessão nada do app é montado e a API devolve 401. Sessão expirada ou conta desativada levam de volta ao login.
   - **Favoritas**: coração em cada faixa, no player e nas playlists, atalho **F**, e o filtro "♥ Favoritas" na biblioteca. Cada usuário tem as suas (`?favoritas=true` em `GET /api/tracks`).
@@ -52,7 +52,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
   - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
-  - Aba **Admin**, que reúne **Lixeira**, **Organizar**, **Atividade** (log de auditoria) e **Usuários** (só administradores: criar, papel, ativar/desativar, redefinir senha, excluir), login/cadastro opcional, aviso de backend offline e tela de erro amigável.
+  - Ícone de engrenagem (**Configurações**): administradores veem **Lixeira**, **Organizar**, **Duplicatas**, **Atividade** (log de todos, com exportação e limpeza) e **Usuários** (criar, papel, ativar/desativar, redefinir senha, excluir, com a última atividade de cada um). Usuários comuns veem só **Atividade** (apenas as próprias ações) e **Usuários** (apenas a própria conta, para trocar a senha informando a atual),
 
 ---
 
@@ -248,6 +248,8 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/suggestions?q=&tipo=` | Sugestões de artistas/álbuns já existentes (`tipo`: `artista`, `album` ou `todos`) |
 | `POST` | `/api/organize?dry_run=` | Organiza arquivos pelo template. `dry_run=true` (padrão) só simula e devolve um `plan_hash`; `dry_run=false` exige esse `plan_hash` e recusa (409) se algo mudou desde a pré-visualização |
 | `DELETE` | `/api/tracks/{id}` | Move faixa para a lixeira intermediária |
+> **Permissões:** `/api/trash`, `/api/organize` e `/api/duplicates` (todas as rotas) exigem a permissão `library.manage` (papel admin) quando há login obrigatório; `GET /api/audit` devolve só as ações do próprio usuário para quem não é admin; `POST /api/users/me/password` (`current_password`, `new_password`) é liberado a qualquer usuário logado.
+
 | `GET` | `/api/trash` | Lista arquivos presentes na lixeira |
 | `POST` | `/api/trash/{id}/restore` | Restaura arquivo para o caminho original |
 | `DELETE` | `/api/trash/{id}` | Exclusão definitiva do disco e do banco |

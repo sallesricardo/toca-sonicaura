@@ -15,7 +15,7 @@ from app.database import get_db
 from app.config import get_settings
 from app.schemas import AuditPage, AuditPurgeRequest, AuditPurgeResult, AuditRead, AuditSummary
 from app.services import audit as audit_service
-from app.services.permissions import AUDIT_MANAGE
+from app.services.permissions import AUDIT_MANAGE, has_permission
 
 router = APIRouter(prefix="/audit", tags=["audit"])
 
@@ -23,14 +23,17 @@ router = APIRouter(prefix="/audit", tags=["audit"])
 @router.get("", response_model=AuditPage)
 def list_audit(
     db: Session = Depends(get_db),
-    _user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(require_user_if_protected),
     action: Optional[str] = Query(None, description="Filtra por ação (ex.: login_failed)"),
     q: Optional[str] = Query(None, description="Busca em usuário, alvo e IP"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
 ):
-    """Log de logins e ações administrativas, do mais recente para o mais antigo."""
+    """Log de atividade, do mais recente para o mais antigo. Administradores veem tudo; os demais
+    usuários veem apenas as próprias ações."""
     query = db.query(models.AuditLog)
+    if get_settings().protected and not has_permission(user, AUDIT_MANAGE):
+        query = query.filter(models.AuditLog.username == user.username)
     if action:
         query = query.filter(models.AuditLog.action == action)
     if q:

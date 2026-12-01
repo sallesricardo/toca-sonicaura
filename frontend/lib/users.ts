@@ -42,3 +42,13 @@ export async function deleteUser(id: number): Promise<void> {
   const res = await apiFetch(`/api/users/${id}`, { method: "DELETE" });
   if (!res.ok) return fail(res, "Falha ao excluir o usuário");
 }
+
+/** O próprio usuário troca a senha (precisa informar a atual). */
+export async function changeOwnPassword(currentPassword: string, newPassword: string): Promise<void> {
+  const res = await apiFetch("/api/users/me/password", {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+  if (!res.ok) return fail(res, "Falha ao trocar a senha");
+}

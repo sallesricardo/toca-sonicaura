@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session, joinedload
 
 from app import models
-from app.api.deps import client_ip, require_user_if_protected
+from app.api.deps import client_ip, permission_if_protected
 from app.database import get_db
 from app.services import audit
 from app.schemas import RestoreResult, TrashItemRead
@@ -15,6 +15,8 @@ from app.services.trash import (
     trash_file_path,
     undo_move,
 )
+
+from app.services.permissions import LIBRARY_MANAGE
 
 router = APIRouter(prefix="/trash", tags=["trash"])
 
@@ -52,7 +54,7 @@ def _get_pending(db: Session, item_id: int) -> models.TrashedItem:
 
 
 @router.get("", response_model=List[TrashItemRead])
-def list_trash(db: Session = Depends(get_db)):
+def list_trash(db: Session = Depends(get_db), _user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE))):
     """Itens atualmente na lixeira, os mais recentes primeiro."""
     items = (
         db.query(models.TrashedItem)
@@ -72,7 +74,7 @@ def restore(
     request: Request,
     item_id: int,
     db: Session = Depends(get_db),
-    user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
 ):
     """Move o arquivo de volta ao caminho original (recriando pastas se preciso).
 
@@ -107,7 +109,7 @@ def purge(
     request: Request,
     item_id: int,
     db: Session = Depends(get_db),
-    user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
 ):
     """Exclusão DEFINITIVA: apaga o arquivo do disco. Não há como desfazer."""
     item = _get_pending(db, item_id)

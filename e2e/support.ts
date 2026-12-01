@@ -81,8 +81,8 @@ export async function signUpViaScreen(page: Page, username = TEST_USER, password
   await expect(page.getByRole("button", { name: new RegExp(`${username} · Sair`) })).toBeVisible();
 }
 
-/** Abre a tela Admin e escolhe a seção (Lixeira, Organizar ou Atividade). */
-export async function openAdmin(page: Page, section: "Lixeira" | "Organizar" | "Atividade" | "Usuários"): Promise<void> {
-  await page.getByRole("button", { name: "Admin", exact: true }).click();
-  await page.getByRole("navigation", { name: "Administração" }).getByRole("button", { name: section }).click();
+/** Abre as Configurações (engrenagem) e escolhe a seção. */
+export async function openSettings(page: Page, section: "Lixeira" | "Organizar" | "Duplicatas" | "Atividade" | "Usuários"): Promise<void> {
+  await page.getByRole("button", { name: "Configurações", exact: true }).click();
+  await page.getByRole("navigation", { name: "Seções de configurações" }).getByRole("button", { name: section }).click();
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openAdmin, seed, signUpViaScreen } from "../support";
+import { openSettings, seed, signUpViaScreen } from "../support";
 
 test.beforeEach(async () => {
   await seed();
@@ -8,7 +8,7 @@ test.beforeEach(async () => {
 test("atividade: admin exporta o log e verifica a limpeza de registros antigos", async ({ page }) => {
   await page.goto("/");
   await signUpViaScreen(page, "chefe");
-  await openAdmin(page, "Atividade");
+  await openSettings(page, "Atividade");
 
   const panel = page.getByTestId("retention");
   await panel.locator("summary").click();

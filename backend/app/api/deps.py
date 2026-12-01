@@ -139,6 +139,18 @@ def get_optional_user(
     return get_current_user(request=request, header_token=token, db=db)
 
 
+def permission_if_protected(permission: str):
+    """Como `require_permission`, mas só vale com a proteção ligada (AUTH_REQUIRED ou
+    AUTH_REQUIRED_FOR_CHANGES). Sem proteção o app é de uso livre, como antes."""
+
+    def dep(user: Optional[models.User] = Depends(require_user_if_protected)) -> Optional[models.User]:
+        if get_settings().protected and not has_permission(user, permission):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Você não tem permissão para isso.")
+        return user
+
+    return dep
+
+
 def require_login_for_all(
     user: Optional[models.User] = Depends(get_optional_user),
 ) -> Optional[models.User]:

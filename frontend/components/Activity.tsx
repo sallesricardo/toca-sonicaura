@@ -214,7 +214,7 @@ export default function Activity({ dataVersion, active, isAdmin = false }: { dat
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Usuário, alvo ou IP…"
+          placeholder={isAdmin ? "Usuário, alvo ou IP…" : "Alvo ou IP…"}
           aria-label="Buscar na atividade"
           className={`${control} min-w-40 flex-1`}
         />
