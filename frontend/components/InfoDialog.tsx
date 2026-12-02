@@ -147,6 +147,19 @@ export default function InfoDialog({ track, onClose }: { track: Track; onClose: 
                   ? <a key="o" href={safeHref(i.licenca.url_origem)!} target="_blank" rel="noopener noreferrer" className="break-all text-emerald-400 hover:underline">{i.licenca.url_origem}</a>
                   : i.licenca.url_origem
               ) : null],
+              ["Declarado no arquivo", i.licenca.arquivo ? (
+                <span key="a" className="break-words">
+                  {i.licenca.arquivo.texto}
+                  {i.licenca.arquivo.situacao === "diferente" && (
+                    <span className="mt-1 block text-amber-300">
+                      Atenção: o arquivo cita outra licença
+                      {i.licenca.arquivo.licenca_codigo ? ` (${i.licenca.arquivo.licenca_codigo})` : ""}
+                      ; a licença cadastrada acima foi mantida.
+                    </span>
+                  )}
+                  {i.licenca.arquivo.situacao === "igual" && <span className="mt-1 block text-zinc-500">Confere com a licença cadastrada.</span>}
+                </span>
+              ) : null],
             ]} />
             <Section title="Uso" rows={[
               ["Favorita", i.uso.favorita === null ? null : yesNo(i.uso.favorita)],

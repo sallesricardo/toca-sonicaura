@@ -117,6 +117,8 @@ class Track(Base):
     editavel: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
     licenca_id: Mapped[Optional[int]] = mapped_column(ForeignKey("licenses.id"), index=True, nullable=True)
     url_origem: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)  # de onde foi baixada
+    # o que o próprio arquivo declara (copyright/licença/link), lido no scan; não altera `licenca_id`
+    licenca_arquivo: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     formato: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     bitrate: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # kbps
     tamanho_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.services.constants import TMP_PREFIX, UNKNOWN_ALBUM, UNKNOWN_ARTIST
 from app.services.covers import ensure_album_cover, find_external_cover
+from app.services.license_tags import match_license, read_license_info
 from app.services.text import normalize
 
 SUPPORTED_EXTENSIONS = {".mp3", ".flac", ".ogg", ".m4a", ".wav"}
@@ -146,7 +147,21 @@ def extract_metadata(file_path: str) -> Dict[str, Any]:
         # Arquivo corrompido ou sem tags: usa os valores de fallback
         pass
 
+    data.update(read_license_info(file_path))
     return data
+
+
+def apply_license_from_file(db: Session, track: models.Track, meta: Dict[str, Any]) -> None:
+    """Guarda o que o arquivo declara e, só se a faixa ainda não tem licença, usa a cadastrada que bate
+    com o link. Nunca troca uma licença já definida; `url_origem` só entra se estiver vazia."""
+    text = meta.get("licenca_arquivo")
+    track.licenca_arquivo = text
+    if track.licenca_id is None and text:
+        lic = match_license(text, db.query(models.License).all())
+        if lic is not None:
+            track.licenca_id = lic.id
+    if track.url_origem is None and meta.get("origem_url"):
+        track.url_origem = meta["origem_url"]
 
 
 def apply_meta(db: Session, track: models.Track, meta: Dict[str, Any]) -> models.Album:
@@ -274,6 +289,7 @@ def scan_directory(
             if existing is not None:
                 track = existing
                 album = apply_meta(db, track, meta)
+                apply_license_from_file(db, track, meta)
                 # Conteúdo mudou: hashes/fingerprint e resolução de duplicata perdem a validade
                 track.file_hash = None
                 track.partial_hash = None
@@ -284,6 +300,7 @@ def scan_directory(
             else:
                 track = models.Track(caminho_arquivo=saved_path, is_deleted=False)
                 album = apply_meta(db, track, meta)
+                apply_license_from_file(db, track, meta)
                 db.add(track)
                 existing_by_path[saved_path] = track
                 added += 1

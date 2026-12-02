@@ -212,7 +212,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `POST` | `/api/auth/login` | Autenticação: devolve o token JWT e grava a sessão num cookie `httpOnly` (o navegador usa o cookie; clientes de API podem usar `Authorization: Bearer`) |
 | `POST` | `/api/auth/logout` | Apaga o cookie de sessão |
 | `GET` | `/api/auth/me` | Retorna dados do usuário autenticado |
-| `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |
+| `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |. (admin) Também lê copyright/licença/link de origem das tags e guarda em `licenca_arquivo`; só associa uma licença cadastrada se a faixa ainda não tiver uma
 | `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |
 | `GET` | `/api/tracks` | Lista faixas: `q` (título, artista, álbum), `artista_id`, `album_id`, `genero`, `ano`, `formato`, `sort` (`artista`, `titulo`, `album`, `ano`, `duracao`, `adicionada`), `order`, `skip`, `limit`. Total no header `X-Total-Count` |
 | `GET` | `/api/tracks?ids=1,2,3` | Busca faixas por id (até 200 por chamada; ids que não existem mais são ignorados). Usado para restaurar a fila |

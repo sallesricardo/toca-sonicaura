@@ -7,6 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models
+from app.services.license_tags import file_license_status
 
 
 def _disk(path: str, indexed_size: Optional[int], indexed_mtime: Optional[float]) -> Dict[str, Any]:
@@ -126,6 +127,7 @@ def build_info(db: Session, track: models.Track, user: Optional[models.User], on
             "url": track.licenca.url if track.licenca else None,
             "texto_exibicao": track.licenca.texto_exibicao if track.licenca else None,
             "url_origem": track.url_origem,
+            "arquivo": file_license_status(track.licenca_arquivo, track.licenca, db.query(models.License).all()),
         },
         "registro": {"adicionada_em": track.created_at, "atualizada_em": track.updated_at},
     }

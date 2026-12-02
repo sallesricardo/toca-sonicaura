@@ -149,6 +149,8 @@ export type TrackInfo = {
   licenca: {
     editavel: boolean; codigo: string | null; nome: string | null; url: string | null;
     texto_exibicao: string | null; url_origem: string | null;
+    /** O que o próprio arquivo declara (lido no scan). `diferente` = cita outra licença; a da faixa foi mantida. */
+    arquivo: { texto: string; licenca_codigo: string | null; situacao: "igual" | "diferente" | "informativa" } | null;
   };
   uso: {
     favorita: boolean | null;
