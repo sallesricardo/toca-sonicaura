@@ -22,7 +22,7 @@ import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
 import ScanBar from "./ScanBar";
 
-type Tab = "library" | "playlists" | "settings";
+type Tab = "library" | "playlists" | "favorites" | "settings";
 type Notice = { kind: "ok" | "error"; text: string };
 
 type ShellProps = {
@@ -208,12 +208,39 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
       if (pq.current) void toggleFavorite(pq.current.id);
     },
     focusSearch: () => {
-      setTab("library");
+      const id = tab === "favorites" ? "favorites-search" : "library-search";
+      if (tab !== "favorites") setTab("library");
       // a aba ainda está "hidden" neste instante: espera o React exibi-la
-      requestAnimationFrame(() => document.getElementById("library-search")?.focus());
+      requestAnimationFrame(() => document.getElementById(id)?.focus());
     },
     help: () => setHelpOpen(true),
   });
+
+  const library = (onlyFavorites: boolean) => (
+    <LibraryBrowser
+    dataVersion={dataVersion}
+    scanning={running}
+    currentId={pq.current?.id ?? null}
+    playing={playing}
+    onPlay={pq.play}
+    onEdit={setEditing}
+    onInfo={setInfoFor}
+    canManage={me?.role === "admin" || !health.authRequired}
+    onLicense={setLicenseFor}
+    onTrash={trashTrack}
+    onEnqueue={pq.enqueue}
+    onPlayNext={pq.playNext}
+    onAddToPlaylist={setAddingTracks}
+    favorites={favorites}
+    favoritesVersion={favVersion}
+    onToggleFavorite={toggleFavorite}
+    onBulkTrashed={(ids) => pq.removeIds(ids, true)}
+    onBulkEdited={refreshQueued}
+    onChanged={bump}
+    onNotice={notify}
+    onlyFavorites={onlyFavorites}
+    />
+  );
 
   const tabBtn = (id: Tab, label: string) => (
     <button
@@ -235,18 +262,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
           <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 sm:order-none sm:mx-0 sm:mr-auto sm:w-auto sm:px-0" aria-label="Seções">
             {tabBtn("library", "Biblioteca")}
             {tabBtn("playlists", "Playlists")}
-            <button
-              onClick={() => setTab("settings")}
-              aria-current={tab === "settings" ? "page" : undefined}
-              aria-label="Configurações"
-              title="Configurações"
-              className={`shrink-0 rounded-full px-2.5 py-1.5 transition ${tab === "settings" ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-            </button>
+            {favorites && tabBtn("favorites", "Favoritas")}
           </nav>
           <div className="ml-auto flex items-center gap-2 sm:ml-0">
             <button
@@ -267,11 +283,16 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
               </button>
             )}
             <button
-              onClick={() => start("scan")}
-              disabled={running}
-              className="rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50"
+              onClick={() => setTab("settings")}
+              aria-current={tab === "settings" ? "page" : undefined}
+              aria-label="Configurações"
+              title="Configurações"
+              className={`shrink-0 rounded-full px-2.5 py-1.5 transition ${tab === "settings" ? "bg-white/10 text-white" : "text-zinc-400 hover:text-white"}`}
             >
-              {running ? "Trabalhando…" : "Escanear biblioteca"}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
             </button>
           </div>
         </div>
@@ -294,28 +315,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
       <main className="flex-1 overflow-y-auto">
         {/* Todas as abas ficam montadas para preservar busca, filtros e rolagem */}
         <div hidden={tab !== "library"}>
-          <LibraryBrowser
-            dataVersion={dataVersion}
-            scanning={running}
-            currentId={pq.current?.id ?? null}
-            playing={playing}
-            onPlay={pq.play}
-            onEdit={setEditing}
-            onInfo={setInfoFor}
-            canManage={me?.role === "admin" || !health.authRequired}
-            onLicense={setLicenseFor}
-            onTrash={trashTrack}
-            onEnqueue={pq.enqueue}
-            onPlayNext={pq.playNext}
-            onAddToPlaylist={setAddingTracks}
-            favorites={favorites}
-            favoritesVersion={favVersion}
-            onToggleFavorite={toggleFavorite}
-            onBulkTrashed={(ids) => pq.removeIds(ids, true)}
-            onBulkEdited={refreshQueued}
-            onChanged={bump}
-            onNotice={notify}
-          />
+          {library(false)}
         </div>
         <div hidden={tab !== "playlists"}>
           <Playlists
@@ -331,6 +331,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             onChanged={bumpPlaylists}
           />
         </div>
+        {favorites && tab === "favorites" && <div>{library(true)}</div>}
         <div hidden={tab !== "settings"}>
           <Settings
             active={tab === "settings"}
@@ -344,6 +345,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             playing={playing}
             onPlay={pq.play}
             onDetect={() => start("detect")}
+            onScan={() => start("scan")}
             onChanged={bump}
             onNotice={notify}
             onSelfChanged={refreshMe}

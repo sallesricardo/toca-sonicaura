@@ -44,7 +44,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Lixeira intermediária com `shutil.move` (suporte a diferentes partições/discos), restauração que nunca sobrescreve e exclusão definitiva; seção "Lixeira" das Configurações.
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - **Tela de login antes de tudo**: sem sessão nada do app é montado e a API devolve 401. Sessão expirada ou conta desativada levam de volta ao login.
-  - **Favoritas**: coração em cada faixa, no player e nas playlists, atalho **F**, e o filtro "♥ Favoritas" na biblioteca. Cada usuário tem as suas (`?favoritas=true` em `GET /api/tracks`).
+  - **Favoritas**: coração em cada faixa, no player e nas playlists, atalho **F**, e a aba **Favoritas** (depois de Playlists) só com as suas faixas. Cada usuário tem as suas (`?favoritas=true` em `GET /api/tracks`).
   - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila.
   - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
@@ -53,7 +53,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
   - Na lista de faixas, cada linha mostra só o **favoritar** e um menu de **três pontinhos** (adicionar à fila ou à playlist, editar metadados, **informações do arquivo**, **licença e origem** (admin), mover para a lixeira), navegável pelo teclado (setas, Esc).
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
-  - Ícone de engrenagem (**Configurações**): administradores veem **Lixeira**, **Organizar**, **Duplicatas**, **Licenças**, **Atividade** (log de todos, com exportação e limpeza) e **Usuários** (criar, papel, ativar/desativar, redefinir senha, excluir, com a última atividade de cada um). Usuários comuns veem só **Atividade** (apenas as próprias ações) e **Usuários** (apenas a própria conta, para trocar a senha informando a atual),
+  - Cabeçalho: abas **Biblioteca**, **Playlists** e **Favoritas**; ao final ficam a ajuda, o usuário/Sair e a engrenagem. Ícone de engrenagem (**Configurações**): todos veem **Escanear**; administradores veem também **Lixeira**, **Organizar**, **Duplicatas**, **Licenças**, **Atividade** (log de todos, com exportação e limpeza) e **Usuários** (criar, papel, ativar/desativar, redefinir senha, excluir, com a última atividade de cada um). Usuários comuns veem só **Atividade** (apenas as próprias ações) e **Usuários** (apenas a própria conta, para trocar a senha informando a atual),
 
 ---
 
@@ -137,7 +137,7 @@ npm install
 npm run dev
 ```
 
-Abra `http://localhost:3000`, clique em **Escanear biblioteca** e toque uma faixa.
+Abra `http://localhost:3000`, abra a engrenagem (**Configurações** › **Escanear** › **Escanear biblioteca**) e toque uma faixa.
 
 ### Com Docker
 

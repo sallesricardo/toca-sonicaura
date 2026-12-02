@@ -28,9 +28,8 @@ type Filters = {
   genero: string;
   ano: string;
   formato: string;
-  favoritas: boolean;
 };
-const NO_FILTERS: Filters = { artist: null, album: null, genero: "", ano: "", formato: "", favoritas: false };
+const NO_FILTERS: Filters = { artist: null, album: null, genero: "", ano: "", formato: "" };
 
 type Props = {
   dataVersion: number;
@@ -49,6 +48,8 @@ type Props = {
   onAddToPlaylist: (tracks: Track[]) => void;
   /** null = sem login (sem favoritas) */
   favorites: Set<number> | null;
+  /** Aba Favoritas: só as favoritas de quem está logado, sempre na visão de faixas */
+  onlyFavorites?: boolean;
   /** muda quando uma favorita é gravada, para recarregar a lista filtrada */
   favoritesVersion: number;
   onToggleFavorite: (trackId: number) => void;
@@ -164,6 +165,7 @@ export default function LibraryBrowser(p: Props) {
 
   const delay = query ? 250 : 0;
   const f = filters;
+  const favOnly = !!p.onlyFavorites;
   const trackQuery = (skip: number, limit: number): TrackQuery => ({
     q: query,
     artistaId: f.artist?.id,
@@ -171,7 +173,7 @@ export default function LibraryBrowser(p: Props) {
     genero: f.genero || undefined,
     ano: f.ano ? Number(f.ano) : undefined,
     formato: f.formato || undefined,
-    favoritas: f.favoritas || undefined,
+    favoritas: favOnly || undefined,
     sort: trackSort,
     order,
     skip,
@@ -179,8 +181,8 @@ export default function LibraryBrowser(p: Props) {
   });
   const tracks = usePaged<Track>(
     view === "tracks",
-    JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, f.favoritas, trackSort, order]),
-    dataVersion + (f.favoritas ? p.favoritesVersion : 0),
+    JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, favOnly, trackSort, order]),
+    dataVersion + (favOnly ? p.favoritesVersion : 0),
     delay,
     (skip, limit, signal) => fetchTracks(trackQuery(skip, limit), signal),
   );
@@ -201,7 +203,7 @@ export default function LibraryBrowser(p: Props) {
   );
 
   const cur = view === "tracks" ? tracks : view === "artists" ? artists : albums;
-  const hasFilters = !!(f.artist || f.album || f.genero || f.ano || f.formato || f.favoritas);
+  const hasFilters = !!(f.artist || f.album || f.genero || f.ano || f.formato);
 
   function exitSelect() {
     setSelectMode(false);
@@ -331,18 +333,20 @@ export default function LibraryBrowser(p: Props) {
     ? "Indexando sua biblioteca… as faixas aparecem aqui em instantes."
     : query || hasFilters
       ? "Nada encontrado para esses filtros."
-      : "Nada indexado ainda. Coloque músicas em MUSIC_DIR e clique em “Escanear biblioteca”.";
+      : favOnly
+        ? "Você ainda não favoritou nenhuma faixa. Use o ♥ nas faixas para reuni-las aqui."
+        : "Nada indexado ainda. Coloque músicas em MUSIC_DIR e clique em “Escanear biblioteca”.";
 
   return (
     <div className="mx-auto max-w-5xl px-2 py-2 sm:px-4">
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <div className="flex gap-1" role="group" aria-label="Visão da biblioteca">
+        <div className={`flex gap-1 ${favOnly ? "hidden" : ""}`} role="group" aria-label="Visão da biblioteca">
           {tab("tracks", "Faixas", stats?.total_faixas)}
           {tab("artists", "Artistas", stats?.total_artistas)}
           {tab("albums", "Álbuns", stats?.total_albuns)}
         </div>
         <input
-          id="library-search"
+          id={favOnly ? "favorites-search" : "library-search"}
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -357,15 +361,6 @@ export default function LibraryBrowser(p: Props) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {view === "tracks" && (
           <>
-            {p.favorites && (
-              <button
-                onClick={() => setFilters({ ...f, favoritas: !f.favoritas })}
-                aria-pressed={f.favoritas}
-                className={`${control} ${f.favoritas ? "border-rose-400/60 text-rose-300" : ""}`}
-              >
-                ♥ Favoritas
-              </button>
-            )}
             <select aria-label="Gênero" value={f.genero} onChange={(e) => setFilters({ ...f, genero: e.target.value })} className={control}>
               <option value="">Gênero</option>
               {stats?.generos.map((g) => <option key={g.valor} value={g.valor}>{g.valor} ({g.total})</option>)}

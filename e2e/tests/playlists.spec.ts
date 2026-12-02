@@ -27,7 +27,7 @@ test("playlists: criar, adicionar, reordenar, tocar, renomear, salvar a fila e a
 
   // abre na aba Playlists e reordena
   await page.getByRole("button", { name: "Playlists", exact: true }).click();
-  await page.getByRole("button", { name: /Favoritas/ }).click();
+  await page.getByRole("button", { name: /^Favoritas \d+ faixa/ }).click();
   const items = page.getByRole("list", { name: "Faixas de Favoritas" }).getByRole("listitem");
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText("Halo");
@@ -37,7 +37,7 @@ test("playlists: criar, adicionar, reordenar, tocar, renomear, salvar a fila e a
   // a ordem persiste depois de recarregar
   await page.reload();
   await page.getByRole("button", { name: "Playlists", exact: true }).click();
-  await page.getByRole("button", { name: /Favoritas/ }).click();
+  await page.getByRole("button", { name: /^Favoritas \d+ faixa/ }).click();
   await expect(items.first()).toContainText("Roxanne");
 
   // toca a playlist inteira, na ordem

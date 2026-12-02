@@ -10,9 +10,10 @@ import Organize from "./Organize";
 import TrashView from "./Trash";
 import Users from "./Users";
 
-type Section = "trash" | "organize" | "duplicates" | "licenses" | "activity" | "users";
+type Section = "scan" | "trash" | "organize" | "duplicates" | "licenses" | "activity" | "users";
 
 const SECTIONS: { id: Section; label: string; hint: string; adminOnly: boolean }[] = [
+  { id: "scan", label: "Escanear", hint: "Indexar a pasta de músicas", adminOnly: false },
   { id: "trash", label: "Lixeira", hint: "Restaurar ou excluir de vez", adminOnly: true },
   { id: "organize", label: "Organizar", hint: "Mover arquivos conforme o modelo de pastas", adminOnly: true },
   { id: "duplicates", label: "Duplicatas", hint: "Encontrar e resolver faixas repetidas", adminOnly: true },
@@ -36,6 +37,7 @@ type Props = {
   playing: boolean;
   onPlay: (track: Track, queue: Track[]) => void;
   onDetect: () => void;
+  onScan: () => void;
   onChanged: () => void;
   onNotice: (kind: "ok" | "error", text: string) => void;
   onSelfChanged: () => void;
@@ -68,6 +70,21 @@ export default function Settings(p: Props) {
           ))}
         </div>
       </nav>
+
+      <div hidden={section !== "scan"}>
+        <div className="mx-auto max-w-5xl px-4 py-4">
+          <p className="mb-4 text-xs text-zinc-500">
+            Procura músicas novas, alteradas ou removidas na pasta configurada em MUSIC_DIR e atualiza a biblioteca. O andamento aparece no topo da tela.
+          </p>
+          <button
+            onClick={p.onScan}
+            disabled={p.busy}
+            className="rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50"
+          >
+            {p.busy ? "Trabalhando…" : "Escanear biblioteca"}
+          </button>
+        </div>
+      </div>
 
       {/* As seções ficam montadas para preservar filtros e prévias */}
       {p.canManage && (

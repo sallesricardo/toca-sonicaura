@@ -59,9 +59,12 @@ export async function authenticate(target: Page | BrowserContext, username = TES
   if (!res.ok()) throw new Error(`login de teste falhou (HTTP ${res.status()})`);
 }
 
-/** Clica em "Escanear biblioteca" e espera as faixas aparecerem. */
+/** Escaneia pela engrenagem (Configurações > Escanear), volta à Biblioteca e espera as faixas aparecerem. */
 export async function scanLibrary(page: Page, total = 6): Promise<void> {
+  await page.getByRole("button", { name: "Configurações", exact: true }).click();
+  await page.getByRole("navigation", { name: "Seções de configurações" }).getByRole("button", { name: "Escanear", exact: true }).click();
   await page.getByRole("button", { name: "Escanear biblioteca" }).click();
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).click();
   await expect(page.getByText(`${total} resultado(s)`)).toBeVisible({ timeout: 60_000 });
 }
 

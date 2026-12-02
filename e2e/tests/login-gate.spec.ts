@@ -12,7 +12,7 @@ test("sem login só aparece a tela de login e a API recusa tudo", async ({ page,
   await expect(page.getByLabel("Usuário", { exact: true })).toBeVisible();
   // nada do app: nem abas, nem biblioteca, nem player
   await expect(page.getByRole("button", { name: "Biblioteca" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Escanear biblioteca" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Configurações" })).toHaveCount(0);
   await expect(page.getByText("Nada tocando")).toHaveCount(0);
 
   for (const path of ["/api/tracks", "/api/stream/1", "/api/albums/1/cover", "/api/audit", "/api/playlists", "/api/users"]) {
