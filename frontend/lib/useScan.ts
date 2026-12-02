@@ -28,13 +28,21 @@ export function useScan() {
 
   useEffect(() => {
     if (!running) return;
-    let ticks = 0;
+    // Durante o scan a lista só recarrega quando algo mudou de fato (novas/alteradas/removidas) e, no
+    // máximo, a cada 3 s; ao terminar, sempre. Sem mudanças, a tela não pisca.
+    let lastChanges = 0;
+    let lastBump = 0;
     const timer = setInterval(async () => {
       try {
         const st = await fetchScanStatus();
         setScan(st);
-        ticks += 1;
-        if (st.state !== "running" || ticks % 2 === 0) bump();
+        const changes = st.added + st.updated + st.missing;
+        if (st.state !== "running") bump();
+        else if (changes !== lastChanges && Date.now() - lastBump >= 3000) {
+          lastChanges = changes;
+          lastBump = Date.now();
+          bump();
+        }
       } catch {
         setError("Conexão com o backend perdida durante o scan.");
       }

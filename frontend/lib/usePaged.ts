@@ -31,7 +31,8 @@ export function usePaged<T>(
       const same = keyRef.current === key;
       keyRef.current = key;
       const limit = same ? Math.min(1000, Math.max(PAGE, countRef.current)) : PAGE;
-      setLoading(true);
+      // Recarga em segundo plano (os dados mudaram, o filtro não): mantém a lista como está, sem esmaecer
+      if (!same) setLoading(true);
       try {
         const r = await fetchRef.current(0, limit, controller.signal);
         setItems(r.items);
