@@ -46,6 +46,7 @@ test("menu: Informações mostra o que se sabe do arquivo", async ({ page }) => 
   await expect(dialog.getByText("Halo", { exact: true }).first()).toBeVisible();
   await expect(dialog.getByText(/\.mp3$/).first()).toBeVisible(); // nome do arquivo
   await expect(dialog.getByText("Existe")).toBeVisible();
+  await expect(dialog.getByText("O arquivo não está mais no disco")).toHaveCount(0); // caminho relativo resolvido em MUSIC_DIR
   await expect(dialog.getByText("Vezes que começou a tocar")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);

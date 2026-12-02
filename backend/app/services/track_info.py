@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.services.license_tags import file_license_status
+from app.services.trash import resolve_track_path
 
 
 def _disk(path: str, indexed_size: Optional[int], indexed_mtime: Optional[float]) -> Dict[str, Any]:
@@ -88,6 +89,7 @@ def build_info(db: Session, track: models.Track, user: Optional[models.User], on
         },
         "arquivo": {
             "caminho": path,
+            "caminho_completo": resolve_track_path(track),
             "nome": os.path.basename(path),
             "pasta": os.path.dirname(path),
             "formato": track.formato,
@@ -96,7 +98,7 @@ def build_info(db: Session, track: models.Track, user: Optional[models.User], on
             "duracao_segundos": track.duracao_segundos,
             "modificado_em": datetime.fromtimestamp(track.mtime, tz=timezone.utc) if track.mtime else None,
         },
-        "disco": _disk(path, track.tamanho_bytes, track.mtime),
+        "disco": _disk(resolve_track_path(track), track.tamanho_bytes, track.mtime),
         "identificacao": {
             "hash_completo": track.file_hash,
             "hash_parcial": track.partial_hash,

@@ -105,6 +105,7 @@ export default function InfoDialog({ track, onClose }: { track: Track; onClose: 
                   </button>
                 </span>
               )],
+              ["Caminho completo", i.arquivo.caminho_completo !== i.arquivo.caminho ? mono(i.arquivo.caminho_completo) : null],
               ["Formato", i.arquivo.formato?.toUpperCase() ?? null],
               ["Duração", i.arquivo.duracao_segundos != null ? formatTime(i.arquivo.duracao_segundos) : null],
               ["Bitrate", i.arquivo.bitrate_kbps != null ? `${i.arquivo.bitrate_kbps} kbps` : null],

@@ -110,3 +110,21 @@ def test_play_start_records_a_row_and_counts_are_scoped(admin):
         assert db.query(models.TrackPlay).filter_by(track_id=tid).count() == 1
     finally:
         db.close()
+
+
+def test_info_resolves_relative_paths_against_music_dir(monkeypatch):
+    """O scan guarda o caminho relativo a MUSIC_DIR: o disco tem de ser checado no caminho completo."""
+    from app.config import get_settings
+
+    music = tempfile.mkdtemp(prefix="info-rel-")
+    monkeypatch.setattr(get_settings(), "MUSIC_DIR", music)
+    os.makedirs(os.path.join(music, "Banda"))
+    path = os.path.join(music, "Banda", "rel.wav")
+    _wav(path)
+    st = os.stat(path)
+    tid = _track(os.path.join("Banda", "rel.wav"), st.st_size, st.st_mtime)
+    info = client.get(f"/api/tracks/{tid}/info").json()
+    assert info["arquivo"]["caminho"] == os.path.join("Banda", "rel.wav")
+    assert info["arquivo"]["caminho_completo"] == os.path.abspath(path)
+    assert info["disco"]["existe"] is True and info["disco"]["mudou_desde_o_scan"] is False
+    assert info["disco"]["taxa_amostragem_hz"]

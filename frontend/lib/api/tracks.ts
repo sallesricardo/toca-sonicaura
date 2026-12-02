@@ -132,7 +132,7 @@ export type TrackInfo = {
     numero_faixa: number | null; genero: string | null; ano: number | null;
   };
   arquivo: {
-    caminho: string; nome: string; pasta: string; formato: string | null; bitrate_kbps: number | null;
+    caminho: string; caminho_completo: string; nome: string; pasta: string; formato: string | null; bitrate_kbps: number | null;
     tamanho_bytes: number | null; duracao_segundos: number | null; modificado_em: string | null;
   };
   disco: {
