@@ -1,7 +1,6 @@
 import os
 import wave
 import tempfile
-import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 

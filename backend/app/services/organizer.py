@@ -16,7 +16,6 @@ from sqlalchemy.orm import Session, joinedload
 from app import models
 from app.config import get_settings
 from app.services.constants import TMP_PREFIX
-from app.services.trash import resolve_track_path
 
 TOKENS = {"Artista", "ArtistaFaixa", "Álbum", "Número", "Título", "Ano", "Gênero", "ext"}
 _TOKEN_RE = re.compile(r"\{([^{}]*)\}")

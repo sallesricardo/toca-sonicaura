@@ -3,9 +3,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-import uuid
 import wave
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient

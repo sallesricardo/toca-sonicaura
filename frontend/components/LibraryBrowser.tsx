@@ -1,26 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   deleteTrack,
   fetchAlbums,
   fetchArtists,
   fetchStats,
   fetchTracks,
-  formatTime,
   type AlbumItem,
   type ArtistItem,
-  type Page,
   type Stats,
   type Track,
   type TrackQuery,
 } from "@/lib/api";
+import { usePaged } from "@/lib/usePaged";
 import BulkEditDialog from "./BulkEditDialog";
-import FavoriteButton from "./FavoriteButton";
-import Cover from "./Cover";
-import RowMenu from "./RowMenu";
+import AlbumGrid from "./library/AlbumGrid";
+import ArtistGrid from "./library/ArtistGrid";
+import BulkBar from "./library/BulkBar";
+import TrackList from "./library/TrackList";
+import { control } from "./library/styles";
 
-const PAGE = 100;
 type View = "tracks" | "artists" | "albums";
 type Filters = {
   artist: { id: number; nome: string } | null;
@@ -60,83 +60,7 @@ type Props = {
   onNotice: (kind: "ok" | "error", text: string) => void;
 };
 
-/** Lista paginada com recarga automática (filtros, busca, mudanças no backend). */
-function usePaged<T>(
-  enabled: boolean,
-  key: string,
-  dataVersion: number,
-  delay: number,
-  fetcher: (skip: number, limit: number, signal: AbortSignal) => Promise<Page<T>>,
-) {
-  const [items, setItems] = useState<T[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const fetchRef = useRef(fetcher);
-  const keyRef = useRef("");
-  const countRef = useRef(0);
 
-  useEffect(() => {
-    fetchRef.current = fetcher;
-  });
-
-  useEffect(() => {
-    if (!enabled) return;
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      // Mesmo filtro (só os dados mudaram): recarrega tudo o que já estava visível
-      const same = keyRef.current === key;
-      keyRef.current = key;
-      const limit = same ? Math.min(1000, Math.max(PAGE, countRef.current)) : PAGE;
-      setLoading(true);
-      try {
-        const r = await fetchRef.current(0, limit, controller.signal);
-        setItems(r.items);
-        setTotal(r.total);
-        countRef.current = r.items.length;
-        setError(null);
-      } catch (e) {
-        if (!controller.signal.aborted)
-          setError(e instanceof Error ? e.message : "Não foi possível conectar ao backend.");
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, delay);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [enabled, key, dataVersion, delay]);
-
-  const more = useCallback(async () => {
-    setLoading(true);
-    try {
-      const r = await fetchRef.current(countRef.current, PAGE, new AbortController().signal);
-      setItems((cur) => [...cur, ...r.items]);
-      countRef.current += r.items.length;
-      setTotal(r.total);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Falha ao carregar mais.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  return { items, total, loading, error, more };
-}
-
-const svg = (d: string) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d={d} /></svg>
-);
-const svgQueue = svg("M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-4v-2h-2v2h-2v2h2v2h2v-2h2v-2z");
-const svgPlaylist = svg("M4 6h12v2H4zm0 4h12v2H4zm0 4h8v2H4zm13-1v3h-3v2h3v3h2v-3h3v-2h-3v-3z");
-const svgEdit = svg("M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z");
-const svgInfo = svg("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z");
-const svgLicense = svg("M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5zm-1 15-4-4 1.41-1.41L11 13.17l5.59-5.58L18 9z");
-const svgTrash = svg("M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z");
-
-const control =
-  "rounded-full border border-white/10 bg-zinc-900 px-3 py-1.5 text-sm outline-none focus:border-emerald-400/60";
 
 export default function LibraryBrowser(p: Props) {
   const { dataVersion, scanning, currentId, playing, onNotice } = p;
@@ -424,50 +348,21 @@ export default function LibraryBrowser(p: Props) {
       </div>
 
       {selectMode && view === "tracks" && (
-        <div className="sticky top-0 z-10 mb-2 flex flex-wrap items-center gap-2 rounded-lg border border-white/10 bg-zinc-900/95 px-3 py-2 text-sm backdrop-blur" role="toolbar" aria-label="Ações em massa">
-          <span className="mr-auto" aria-live="polite">
-            {progress
-              ? `Movendo ${progress.done}/${progress.total}…`
-              : `${chosen.length} selecionada(s)`}
-          </span>
-          {progress && (
-            <progress value={progress.done} max={progress.total} className="h-1.5 w-32 accent-emerald-400" aria-label="Progresso" />
-          )}
-          <button
-            disabled={!!progress}
-            onClick={() => setSelected(new Map(tracks.items.map((t) => [t.id, t])))}
-            className="text-xs underline text-zinc-300 disabled:opacity-40"
-          >
-            Selecionar carregadas
-          </button>
-          {tracks.total > tracks.items.length && (
-            <button
-              disabled={!!progress || selectingAll}
-              onClick={selectAllFiltered}
-              className="text-xs underline text-zinc-300 disabled:opacity-40"
-            >
-              {selectingAll ? "Selecionando…" : `Selecionar todas (${tracks.total})`}
-            </button>
-          )}
-          <button disabled={!chosen.length || !!progress} onClick={() => { p.onPlayNext(chosen); onNotice("ok", `${chosen.length} faixa(s) tocam a seguir.`); }} className={`${control} disabled:opacity-40`}>
-            Tocar a seguir
-          </button>
-          <button disabled={!chosen.length || !!progress} onClick={() => { p.onEnqueue(chosen); onNotice("ok", `${chosen.length} faixa(s) adicionadas à fila.`); }} className={`${control} disabled:opacity-40`}>
-            Adicionar à fila
-          </button>
-          <button disabled={!chosen.length || !!progress} onClick={() => p.onAddToPlaylist(chosen)} className={`${control} disabled:opacity-40`}>
-            Adicionar à playlist
-          </button>
-          <button disabled={!chosen.length || !!progress} onClick={() => setBulkEditing(true)} className={`${control} disabled:opacity-40`}>
-            Editar metadados
-          </button>
-          <button disabled={!chosen.length || !!progress} onClick={bulkTrash} className={`${control} text-red-300 disabled:opacity-40`}>
-            Mover para a lixeira
-          </button>
-          <button disabled={!!progress} onClick={exitSelect} className="text-xs text-zinc-400 hover:text-white disabled:opacity-40">
-            Cancelar
-          </button>
-        </div>
+        <BulkBar
+          chosen={chosen}
+          progress={progress}
+          loadedCount={tracks.items.length}
+          total={tracks.total}
+          selectingAll={selectingAll}
+          onSelectLoaded={() => setSelected(new Map(tracks.items.map((t) => [t.id, t])))}
+          onSelectAll={selectAllFiltered}
+          onPlayNext={() => { p.onPlayNext(chosen); onNotice("ok", `${chosen.length} faixa(s) tocam a seguir.`); }}
+          onEnqueue={() => { p.onEnqueue(chosen); onNotice("ok", `${chosen.length} faixa(s) adicionadas à fila.`); }}
+          onAddToPlaylist={() => p.onAddToPlaylist(chosen)}
+          onEdit={() => setBulkEditing(true)}
+          onTrash={bulkTrash}
+          onCancel={exitSelect}
+        />
       )}
 
       {cur.error ? (
@@ -481,111 +376,29 @@ export default function LibraryBrowser(p: Props) {
       ) : cur.items.length === 0 ? (
         <p className="p-6 text-center text-sm text-zinc-500">{empty}</p>
       ) : view === "tracks" ? (
-        <ul className={cur.loading ? "opacity-60 transition" : "transition"}>
-          {tracks.items.map((t, i) => {
-            const active = t.id === currentId;
-            const checked = selected.has(t.id);
-            return (
-              <li key={t.id} className={`flex items-center rounded-md transition hover:bg-white/5 ${active ? "bg-white/10" : ""}`}>
-                {selectMode && (
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggle(t)}
-                    aria-label={`Selecionar ${t.titulo}`}
-                    className="ml-3 h-4 w-4 accent-emerald-400"
-                  />
-                )}
-                <button
-                  onClick={() => (selectMode ? toggle(t) : p.onPlay(t, tracks.items))}
-                  data-global-keys
-                  aria-current={active ? "true" : undefined}
-                  className="grid min-w-0 flex-1 grid-cols-[2rem_2.5rem_1fr_auto] items-center gap-3 px-3 py-2 text-left sm:grid-cols-[2rem_2.5rem_2fr_1.5fr_auto]"
-                >
-                  <span className="text-center text-xs tabular-nums text-zinc-500">
-                    {active && playing ? <span className="text-emerald-400">▶</span> : i + 1}
-                  </span>
-                  <Cover albumId={t.album_id} hasCover={t.has_cover} size={40} />
-                  <span className="min-w-0">
-                    <span className={`block truncate text-sm ${active ? "text-emerald-400" : ""}`}>{t.titulo}</span>
-                    <span className="block truncate text-xs text-zinc-400 sm:hidden">{t.artista_nome ?? "Artista Desconhecido"}</span>
-                  </span>
-                  <span className="hidden min-w-0 sm:block">
-                    <span className="block truncate text-sm text-zinc-300">{t.artista_nome ?? "Artista Desconhecido"}</span>
-                    <span className="block truncate text-xs text-zinc-500">{t.album_titulo ?? "Álbum Desconhecido"}</span>
-                  </span>
-                  <span className="text-xs tabular-nums text-zinc-500">{formatTime(t.duracao_segundos)}</span>
-                </button>
-                {!selectMode && (
-                  <>
-                    {p.favorites && <FavoriteButton active={p.favorites.has(t.id)} title={t.titulo} onToggle={() => p.onToggleFavorite(t.id)} />}
-                    <RowMenu
-                      label={`Ações de ${t.titulo}`}
-                      className="mr-2"
-                      items={[
-                        { label: "Adicionar à fila", icon: svgQueue, onSelect: () => p.onEnqueue([t]) },
-                        { label: "Adicionar à playlist", icon: svgPlaylist, onSelect: () => p.onAddToPlaylist([t]) },
-                        {
-                          label: "Editar metadados", icon: svgEdit, onSelect: () => p.onEdit(t),
-                          disabled: !t.editavel, hint: t.editavel ? undefined : "Arquivo marcado como não editável",
-                        },
-                        { label: "Informações", icon: svgInfo, onSelect: () => p.onInfo(t) },
-                        ...(p.canManage ? [{ label: "Licença e origem", icon: svgLicense, onSelect: () => p.onLicense(t) }] : []),
-                        { label: "Mover para a lixeira", icon: svgTrash, onSelect: () => p.onTrash(t), danger: true },
-                      ]}
-                    />
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <TrackList
+          items={tracks.items}
+          loading={cur.loading}
+          currentId={currentId}
+          playing={playing}
+          selectMode={selectMode}
+          selected={selected}
+          onToggle={toggle}
+          onPlay={p.onPlay}
+          favorites={p.favorites}
+          onToggleFavorite={p.onToggleFavorite}
+          canManage={p.canManage}
+          onEnqueue={p.onEnqueue}
+          onAddToPlaylist={p.onAddToPlaylist}
+          onEdit={p.onEdit}
+          onInfo={p.onInfo}
+          onLicense={p.onLicense}
+          onTrash={p.onTrash}
+        />
       ) : view === "artists" ? (
-        <ul className={`grid gap-2 sm:grid-cols-2 ${cur.loading ? "opacity-60" : ""}`}>
-          {artists.items.map((a) => (
-            <li key={a.id}>
-              <button
-                onClick={() => openArtist(a)}
-                className="flex w-full items-center gap-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-3 text-left transition hover:bg-white/10"
-              >
-                <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-semibold text-zinc-300">
-                  {a.nome.trim().charAt(0).toUpperCase() || "?"}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium">{a.nome}</span>
-                  <span className="block text-xs text-zinc-500">
-                    {a.total_albuns} álbum(ns) · {a.total_faixas} faixa(s)
-                  </span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <ArtistGrid items={artists.items} loading={cur.loading} onOpen={openArtist} />
       ) : (
-        <ul className={`grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 ${cur.loading ? "opacity-60" : ""}`}>
-          {albums.items.map((a) => (
-            <li key={a.id} className="group rounded-lg border border-white/10 bg-white/[0.03] p-2">
-              <button onClick={() => openAlbum(a)} className="block w-full text-left" aria-label={`Abrir álbum ${a.titulo}`}>
-                <div className="relative mb-2 aspect-square w-full overflow-hidden rounded">
-                  <Cover albumId={a.id} hasCover={a.has_cover} size={200} className="h-full! w-full!" />
-                </div>
-                <span className="block truncate text-sm font-medium">{a.titulo}</span>
-                <span className="block truncate text-xs text-zinc-400">{a.artista_nome ?? "Artista Desconhecido"}</span>
-                <span className="block text-xs text-zinc-500">
-                  {a.ano ? `${a.ano} · ` : ""}{a.total_faixas} faixa(s) · {formatTime(a.duracao_total)}
-                </span>
-              </button>
-              <div className="mt-2 flex gap-2">
-                <button onClick={() => playAlbum(a)} className="flex-1 rounded-full bg-emerald-400 px-2 py-1 text-xs font-medium text-zinc-950 hover:bg-emerald-300">
-                  ▶ Tocar
-                </button>
-                <button onClick={() => enqueueAlbum(a)} className="rounded-full border border-white/15 px-2 py-1 text-xs hover:bg-white/10" aria-label={`Adicionar ${a.titulo} à fila`}>
-                  + Fila
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <AlbumGrid items={albums.items} loading={cur.loading} onOpen={openAlbum} onPlay={playAlbum} onEnqueue={enqueueAlbum} />
       )}
 
       {!cur.error && cur.items.length > 0 && cur.items.length < cur.total && (

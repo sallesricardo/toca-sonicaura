@@ -8,7 +8,7 @@ from app.database import SessionLocal
 from app.services import scan_manager
 from app.services.scan_manager import ScanState
 from tests.test_duplicates import write_wav
-from tests.test_trash import client, scan
+from tests.test_trash import scan
 
 
 def _rows():

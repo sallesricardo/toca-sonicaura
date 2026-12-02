@@ -12,7 +12,7 @@ from typing import Optional, Tuple
 import mutagen
 from mutagen.flac import FLAC, Picture
 from mutagen.id3 import ID3
-from mutagen.mp4 import MP4, MP4Cover
+from mutagen.mp4 import MP4
 from mutagen.wave import WAVE
 from sqlalchemy.orm import Session
 

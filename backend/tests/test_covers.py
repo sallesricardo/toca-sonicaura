@@ -37,7 +37,6 @@ def tracks() -> list:
 
 @pytest.mark.parametrize("fmt", ["mp3", "flac", "m4a"])
 def test_embedded_cover_is_extracted_to_cache_and_served(music_dir, fmt):
-    jpg = f"{music_dir}/capa.jpg.src"
     make_jpeg(f"{music_dir}/../_tmp_{fmt}.jpg")
     src = os.path.abspath(f"{music_dir}/../_tmp_{fmt}.jpg")
     try:

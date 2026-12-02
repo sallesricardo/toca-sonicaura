@@ -3,9 +3,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 
-from app import models
 from app.config import get_settings
-from app.database import SessionLocal
 from app.main import app
 from tests.test_playlists import _track
 from tests.test_login_required import _login, _user

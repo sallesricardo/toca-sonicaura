@@ -24,7 +24,21 @@ toca-sonicaura = "app.main:main"
 dev = [
     "pytest>=8.2.0",
     "httpx>=0.27.0",
+    "ruff>=0.6.0",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py313"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+# Erros reais (imports/nomes não usados ou inexistentes, sintaxe, comparações), sem rigor de estilo.
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E712"]  # `== False` é a forma que o SQLAlchemy exige nos filtros
+
+[tool.ruff.lint.per-file-ignores]
+# Fixtures importadas de outros testes (F811) e linhas curtas de apoio nos testes.
+"tests/*" = ["F811", "E702", "E741"]

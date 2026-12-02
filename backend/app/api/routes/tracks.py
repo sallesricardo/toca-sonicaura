@@ -1,5 +1,3 @@
-import os
-from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func
@@ -12,12 +10,13 @@ from app.services import audit
 from app.services.permissions import AUDIT_MANAGE, has_permission
 from app.services.track_info import build_info
 from app.services.scan_manager import scan_state
-from app import crud, models
+from app import models
 from app.schemas import BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackLicenseUpdate, TrackRead, TrashItemRead
 from app.services.metadata import NotEditableError, update_track_metadata
 from app.services.permissions import LIBRARY_MANAGE
 from app.api.deps import permission_if_protected
 from app.services.text import normalize
+from app.services.tracks import UnknownLicenseError, apply_license_changes, get_track as get_track_or_none
 from app.services.trash import move_to_trash, undo_move
 from app.services.tags import TagWriteError
 
@@ -113,7 +112,7 @@ def track_info(
 ):
     """Tudo o que se sabe do arquivo (banco, disco e uso). As reproduções contadas são as suas, a não
     ser para administradores, que veem as de todos (a mesma regra da atividade)."""
-    track = crud.get_track(db, track_id)
+    track = get_track_or_none(db, track_id)
     if not track:
         raise HTTPException(status_code=404, detail="Track not found")
     only_own = get_settings().protected and not has_permission(user, AUDIT_MANAGE)
@@ -122,7 +121,7 @@ def track_info(
 
 @router.get("/{track_id}", response_model=TrackRead)
 def get_track(track_id: int, db: Session = Depends(get_db)):
-    db_track = crud.get_track(db, track_id)
+    db_track = get_track_or_none(db, track_id)
     if not db_track or db_track.is_deleted:
         raise HTTPException(status_code=404, detail="Track not found")
     return db_track
@@ -149,7 +148,7 @@ def bulk_update_metadata(
     updated = 0
     failed: List[BulkFailure] = []
     for track_id in dict.fromkeys(body.ids):  # sem repetidos, mantendo a ordem
-        track = crud.get_track(db, track_id)
+        track = get_track_or_none(db, track_id)
         if not track:
             failed.append(BulkFailure(id=track_id, error="Faixa não encontrada."))
             continue
@@ -193,7 +192,7 @@ def update_metadata(
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=400, detail="Nenhum campo para atualizar.")
-    track = crud.get_track(db, track_id)
+    track = get_track_or_none(db, track_id)
     if not track:
         raise HTTPException(status_code=404, detail="Track not found")
     try:
@@ -228,25 +227,13 @@ def update_license(
     changes = body.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=400, detail="Nenhum campo para atualizar.")
-    track = crud.get_track(db, track_id)
+    track = get_track_or_none(db, track_id)
     if not track:
         raise HTTPException(status_code=404, detail="Track not found")
-    detail = {}
-    if "licenca_id" in changes:
-        lid = changes["licenca_id"]
-        lic = db.get(models.License, lid) if lid is not None else None
-        if lid is not None and lic is None:
-            raise HTTPException(status_code=422, detail="Licença inexistente.")
-        track.licenca_id = lid
-        detail["licenca"] = lic.codigo if lic else None
-    if "url_origem" in changes:
-        track.url_origem = changes["url_origem"]
-        detail["url_origem"] = changes["url_origem"]
-    if "editavel" in changes:
-        track.editavel = changes["editavel"]
-        detail["editavel"] = changes["editavel"]
-    db.commit()
-    db.refresh(track)
+    try:
+        detail = apply_license_changes(db, track, changes)
+    except UnknownLicenseError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     audit.record(db, "track_license_updated", username=user.username if user else None,
                  target=f"#{track_id} {track.titulo}", detail=detail, ip=client_ip(request))
     return track
@@ -263,7 +250,7 @@ def delete_track(
 
     Restaure com `POST /api/trash/{id}/restore` ou apague de vez com `DELETE /api/trash/{id}`.
     """
-    track = crud.get_track(db, track_id)
+    track = get_track_or_none(db, track_id)
     if not track:
         raise HTTPException(status_code=404, detail="Track not found")
     try:

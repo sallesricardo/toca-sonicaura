@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 import logging
 
@@ -9,6 +10,7 @@ from app.database import engine, Base
 from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses
 from app.services import audit as audit_service
 
+from app.services.errors import DomainError
 from app.services.scan_manager import scan_state
 import app.models  # noqa: F401  garante que os modelos estejam registrados
 
@@ -61,21 +63,14 @@ app.add_middleware(
 
 app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
-app.include_router(tracks.router, prefix="/api", dependencies=_login)
-app.include_router(scan.router, prefix="/api", dependencies=_login)
-app.include_router(stream.router, prefix="/api", dependencies=_login)
-app.include_router(duplicates.router, prefix="/api", dependencies=_login)
-app.include_router(albums.router, prefix="/api", dependencies=_login)
-app.include_router(suggestions.router, prefix="/api", dependencies=_login)
-app.include_router(trash.router, prefix="/api", dependencies=_login)
-app.include_router(organize.router, prefix="/api", dependencies=_login)
-app.include_router(audit.router, prefix="/api", dependencies=_login)
-app.include_router(catalog.router, prefix="/api", dependencies=_login)
-app.include_router(now_playing.router, prefix="/api", dependencies=_login)
-app.include_router(playlists.router, prefix="/api", dependencies=_login)
-app.include_router(users.router, prefix="/api", dependencies=_login)
-app.include_router(favorites.router, prefix="/api", dependencies=_login)
-app.include_router(licenses.router, prefix="/api", dependencies=_login)
+@app.exception_handler(DomainError)
+async def domain_error_handler(_request: Request, exc: DomainError):
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+# Saúde e autenticação são públicas; as demais exigem login quando AUTH_REQUIRED está ligado.
+for _module in (tracks, scan, stream, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses):
+    app.include_router(_module.router, prefix="/api", dependencies=_login)
 
 
 def main():

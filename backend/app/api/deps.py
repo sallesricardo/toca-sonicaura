@@ -1,6 +1,6 @@
 import ipaddress
 import re
-from typing import Generator, Optional
+from typing import Optional
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
@@ -12,10 +12,6 @@ from app import models
 from app.services.permissions import has_permission
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
-
-
-def get_session() -> Generator:
-    yield from get_db()
 
 
 CSRF_HEADER = "x-requested-with"

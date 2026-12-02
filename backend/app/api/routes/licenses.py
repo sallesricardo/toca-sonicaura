@@ -40,7 +40,7 @@ def _get(db: Session, license_id: int) -> models.License:
 @router.get("", response_model=List[LicenseRead])
 def list_licenses(db: Session = Depends(get_db)):
     usage = _usage(db)
-    return [_read(l, usage) for l in db.query(models.License).order_by(models.License.codigo).all()]
+    return [_read(lic, usage) for lic in db.query(models.License).order_by(models.License.codigo).all()]
 
 
 @router.post("", response_model=LicenseRead, status_code=status.HTTP_201_CREATED)

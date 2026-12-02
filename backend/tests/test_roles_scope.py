@@ -1,12 +1,9 @@
 """Usuário comum: não mexe em lixeira/organizar/duplicatas, só vê a própria atividade e troca a própria senha."""
-import uuid
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import models
 from app.config import get_settings
-from app.database import SessionLocal
 from app.main import app
 from app.services import audit
 from tests.test_login_required import PW, _login, _user
