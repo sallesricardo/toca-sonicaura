@@ -11,7 +11,11 @@ export default function ScanBar({ scan, error, show }: Props) {
   } else if (scan?.state === "running") {
     const pct = scan.total > 0 ? Math.round((scan.processed / scan.total) * 100) : 0;
     const label =
-      scan.phase === "duplicates"
+      scan.phase === "licenses"
+        ? scan.total
+          ? `Lendo licenças ${scan.processed}/${scan.total}`
+          : "Lendo licenças…"
+        : scan.phase === "duplicates"
         ? scan.total
           ? `Detectando duplicatas ${scan.processed}/${scan.total}`
           : "Analisando duplicatas…"
@@ -49,13 +53,16 @@ export default function ScanBar({ scan, error, show }: Props) {
     const dups = `${scan.duplicate_groups} grupo(s) de duplicatas (${scan.duplicate_tracks} arquivo(s))`;
     body = (
       <p className="text-xs text-zinc-400">
-        {scan.kind === "detect"
+        {scan.kind === "licenses"
+          ? `Licenças relidas · ${scan.scanned || scan.processed} arquivos · ${scan.updated} atualizados` +
+            (scan.error_count ? ` · ${scan.error_count} erros` : "")
+          : scan.kind === "detect"
           ? `Detecção concluída · ${dups}`
           : `Scan concluído · ${scan.scanned} arquivos · ${scan.added} novos · ${scan.updated} atualizados · ${scan.unchanged} inalterados` +
             (scan.missing ? ` · ${scan.missing} ausentes` : "") +
             (scan.error_count ? ` · ${scan.error_count} erros` : "") +
             ` · ${dups}`}
-        {scan.kind === "detect" || scan.fingerprint_enabled
+        {scan.kind !== "scan" || scan.fingerprint_enabled
           ? ""
           : " · fingerprint acústico desativado"}
       </p>

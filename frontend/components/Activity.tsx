@@ -15,6 +15,7 @@ const LABELS: Record<string, string> = {
   scan_finished: "Scan concluído",
   scan_failed: "Scan falhou",
   duplicates_detected: "Duplicatas detectadas",
+  licenses_reread: "Licenças relidas dos arquivos",
   duplicate_resolved: "Duplicata resolvida",
   track_trashed: "Enviada à lixeira",
   track_restored: "Restaurada",

@@ -127,3 +127,39 @@ def test_reads_id3_link_frames_origin_and_m4a_copyright():
     make_audio(m4a, title="x", copyright=f"Fulano {BY}")
     assert "by/4.0" in (read_license_info(m4a)["licenca_arquivo"] or "")
     assert read_license_info(os.path.join(d, "nao-existe.mp3")) == {"licenca_arquivo": None, "origem_url": None}
+
+
+@needs_ffmpeg
+def test_reread_licenses_job_updates_existing_tracks_without_overwriting():
+    import uuid
+    tag = uuid.uuid4().hex[:8]
+    d = tempfile.mkdtemp(prefix="lic-reread-")
+    make_audio(os.path.join(d, "a.flac"), title=f"Antiga {tag}")
+    _scan(d)
+    antiga = _find(f"Antiga {tag}")
+    assert antiga["licenca_codigo"] is None
+
+    # o arquivo ganha a licença por fora, sem mudar mtime/tamanho do ponto de vista do scan normal
+    from mutagen.flac import FLAC
+    path = os.path.join(d, "a.flac")
+    st = os.stat(path)
+    f = FLAC(path)
+    url = f"https://example.org/lic-{tag}"
+    f["copyright"] = f"Fulano {url}"
+    f.save()
+    os.utime(path, (st.st_atime, st.st_mtime))
+    code = f"CC-{tag}"
+    client.post("/api/licenses", json={"codigo": code, "nome": "BY", "url": url})
+
+    r = client.post("/api/scan/licenses")
+    assert r.status_code in (202, 409)
+    import time
+    for _ in range(100):
+        status = client.get("/api/scan/status").json()
+        if status["state"] != "running":
+            break
+        time.sleep(0.1)
+    assert status["kind"] == "licenses" and status["state"] == "completed" and status["updated"] >= 1
+    assert _find(f"Antiga {tag}")["licenca_codigo"] == code
+    again = client.post("/api/scan/licenses")
+    assert again.status_code == 202

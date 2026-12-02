@@ -20,7 +20,7 @@ class ScanStatus(BaseModel):
     error_count: int = 0
     errors: List[str] = []
     current_file: Optional[str] = None
-    kind: str = "scan"  # scan | detect
+    kind: str = "scan"  # scan | detect | licenses
     phase: Optional[str] = None  # scan | duplicates
     scanned: int = 0  # arquivos de áudio encontrados no scan
     duplicate_groups: int = 0

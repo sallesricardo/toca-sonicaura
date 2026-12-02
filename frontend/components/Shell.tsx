@@ -304,6 +304,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             onPlay={pq.play}
             onDetect={() => start("detect")}
             onScan={() => start("scan")}
+            onRereadLicenses={() => start("licenses")}
             onChanged={bump}
             onNotice={notify}
             onSelfChanged={refreshMe}

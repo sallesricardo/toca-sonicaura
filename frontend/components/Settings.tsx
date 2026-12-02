@@ -38,6 +38,7 @@ type Props = {
   onPlay: (track: Track, queue: Track[]) => void;
   onDetect: () => void;
   onScan: () => void;
+  onRereadLicenses: () => void;
   onChanged: () => void;
   onNotice: (kind: "ok" | "error", text: string) => void;
   onSelfChanged: () => void;
@@ -82,6 +83,16 @@ export default function Settings(p: Props) {
             className="rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50"
           >
             {p.busy ? "Trabalhando…" : "Escanear biblioteca"}
+          </button>
+          <p className="mb-2 mt-6 text-xs text-zinc-500">
+            O scan lê a licença e o link de origem gravados nas tags só dos arquivos novos ou alterados. Para ler os das faixas já indexadas, sem reescanear tudo (não troca licenças que você já definiu):
+          </p>
+          <button
+            onClick={p.onRereadLicenses}
+            disabled={p.busy}
+            className="rounded-full border border-white/15 px-4 py-2 text-sm transition hover:bg-white/10 disabled:opacity-50"
+          >
+            {p.busy ? "Trabalhando…" : "Reler licenças dos arquivos"}
           </button>
         </div>
       </div>

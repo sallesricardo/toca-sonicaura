@@ -54,6 +54,19 @@ def trigger_scan(
     return scan_state.snapshot()
 
 
+@router.post("/licenses", response_model=ScanStatus, status_code=202)
+def reread_license_tags(
+    request: Request,
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
+):
+    """Relê a licença e a origem declaradas nas tags de todas as faixas, sem reescanear o resto
+    (útil para a biblioteca que já estava indexada). Não troca licença já definida."""
+    actor = user.username if user else None
+    if not start_scan(os.path.abspath(get_settings().MUSIC_DIR), kind="licenses", actor=actor):
+        raise HTTPException(status_code=409, detail="Já existe um scan em andamento.")
+    return scan_state.snapshot()
+
+
 @router.get("/status", response_model=ScanStatus)
 def scan_status():
     """Progresso do scan atual (ou resultado do último; `idle` se nunca rodou)."""

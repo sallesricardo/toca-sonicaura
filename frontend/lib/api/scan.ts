@@ -14,8 +14,8 @@ export type ScanStatus = {
   error_count: number;
   errors: string[];
   current_file: string | null;
-  kind: "scan" | "detect";
-  phase: "scan" | "duplicates" | null;
+  kind: "scan" | "detect" | "licenses";
+  phase: "scan" | "duplicates" | "licenses" | null;
   scanned: number;
   duplicate_groups: number;
   duplicate_tracks: number;
@@ -23,11 +23,11 @@ export type ScanStatus = {
   fatal_error: string | null;
 };
 
-export type JobKind = "scan" | "detect";
+export type JobKind = "scan" | "detect" | "licenses";
 
 /** Inicia o job em background. Se já houver um em andamento (409), apenas o acompanha. */
 export async function startJob(kind: JobKind): Promise<ScanStatus> {
-  const path = kind === "scan" ? "/api/scan" : "/api/duplicates/detect";
+  const path = { scan: "/api/scan", detect: "/api/duplicates/detect", licenses: "/api/scan/licenses" }[kind];
   const res = await apiFetch(path, { method: "POST" });
   if (res.status === 409) return fetchScanStatus();
   if (!res.ok) {

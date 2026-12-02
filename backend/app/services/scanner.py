@@ -192,6 +192,41 @@ def apply_meta(db: Session, track: models.Track, meta: Dict[str, Any]) -> models
     return album
 
 
+def reread_licenses(db: Session, progress: Optional[Any] = None) -> Dict[str, Any]:
+    """Relê só a licença/origem declaradas nas tags de todas as faixas, sem reescanear o resto.
+
+    Mesmas regras do scan (`apply_license_from_file`): não troca licença já definida. Faixas cujo arquivo
+    sumiu são ignoradas. Devolve `{"scanned", "updated", "unchanged"}`."""
+    from app.config import get_settings
+
+    music_dir = os.path.abspath(get_settings().MUSIC_DIR)
+    tracks = db.query(models.Track).filter(models.Track.is_deleted == False, models.Track.is_missing == False).all()
+    if progress:
+        progress.set_total(len(tracks))
+    updated = unchanged = 0
+    for track in tracks:
+        outcome = "unchanged"
+        path = _resolve_saved_path(track.caminho_arquivo, music_dir)
+        try:
+            if os.path.isfile(path):
+                before = (track.licenca_arquivo, track.licenca_id, track.url_origem)
+                apply_license_from_file(db, track, read_license_info(path))
+                if before != (track.licenca_arquivo, track.licenca_id, track.url_origem):
+                    outcome = "updated"
+                db.commit()
+        except Exception as e:
+            db.rollback()
+            if progress:
+                progress.add_error(f"Erro ao ler {path}: {e}")
+        if outcome == "updated":
+            updated += 1
+        else:
+            unchanged += 1
+        if progress:
+            progress.step(path, outcome)
+    return {"scanned": len(tracks), "updated": updated, "unchanged": unchanged}
+
+
 def _resolve_saved_path(saved_path: str, music_dir: str) -> str:
     """Caminho absoluto de uma faixa a partir do valor salvo no banco."""
     if os.path.isabs(saved_path):

@@ -17,7 +17,7 @@ from app import models
 from app.database import SessionLocal
 from app.services import audit
 from app.services.duplicates import detect_duplicates
-from app.services.scanner import scan_directory
+from app.services.scanner import scan_directory, reread_licenses
 
 MAX_ERRORS_KEPT = 50
 PERSIST_INTERVAL = 2.0  # segundos entre gravações do progresso
@@ -177,7 +177,7 @@ class ScanState:
                 return False
             self.id = uuid.uuid4().hex
             self.kind = kind
-            self.phase = "scan" if kind == "scan" else "duplicates"
+            self.phase = {"scan": "scan", "licenses": "licenses"}.get(kind, "duplicates")
             self.scanned = 0
             self.duplicate_groups = self.duplicate_tracks = 0
             self.fingerprint_enabled = False
@@ -242,6 +242,15 @@ def _run(music_dir: str, kind: str, actor: Optional[str] = None) -> None:
     db = SessionLocal()
     try:
         result: Dict[str, Any] = {}
+        if kind == "licenses":
+            result.update(reread_licenses(db, progress=scan_state))
+            scan_state.finish(result, None)
+            snap = scan_state.snapshot()
+            audit.record(
+                None, "licenses_reread", username=actor, target=music_dir,
+                detail={k: snap[k] for k in ("updated", "unchanged", "error_count")},
+            )
+            return
         if kind == "scan":
             result.update(scan_directory(db, music_dir, progress=scan_state))
             scan_state.set_phase("duplicates")
@@ -261,7 +270,7 @@ def _run(music_dir: str, kind: str, actor: Optional[str] = None) -> None:
 
 
 def start_scan(music_dir: str, kind: str = "scan", actor: Optional[str] = None) -> bool:
-    """Inicia o job em background (kind: "scan" = scan + duplicatas, "detect" = só duplicatas).
+    """Inicia o job em background (kind: "scan" = scan + duplicatas, "detect" = só duplicatas, "licenses" = só relê as licenças das tags).
 
     Retorna False se já houver um job em andamento.
     """
