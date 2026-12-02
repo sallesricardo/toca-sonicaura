@@ -13,7 +13,7 @@ import Users from "./Users";
 type Section = "scan" | "trash" | "organize" | "duplicates" | "licenses" | "activity" | "users";
 
 const SECTIONS: { id: Section; label: string; hint: string; adminOnly: boolean }[] = [
-  { id: "scan", label: "Escanear", hint: "Indexar a pasta de músicas", adminOnly: false },
+  { id: "scan", label: "Escanear", hint: "Indexar a pasta de músicas", adminOnly: true },
   { id: "trash", label: "Lixeira", hint: "Restaurar ou excluir de vez", adminOnly: true },
   { id: "organize", label: "Organizar", hint: "Mover arquivos conforme o modelo de pastas", adminOnly: true },
   { id: "duplicates", label: "Duplicatas", hint: "Encontrar e resolver faixas repetidas", adminOnly: true },

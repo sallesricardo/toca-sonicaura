@@ -3,9 +3,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app import models
-from app.api.deps import client_ip, require_user_if_protected
+from app.api.deps import client_ip, permission_if_protected
 from app.config import get_settings
 from app.services import audit
+from app.services.permissions import LIBRARY_MANAGE
 from app.schemas import ScanRequest, ScanStatus
 from app.services.scan_manager import scan_state, start_scan
 
@@ -22,7 +23,7 @@ def _inside(path: str, root: str) -> bool:
 def trigger_scan(
     request: Request,
     payload: Optional[ScanRequest] = None,
-    user: Optional[models.User] = Depends(require_user_if_protected),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
 ):
     """Inicia o scan em segundo plano e responde na hora com o id da tarefa.
 

@@ -283,3 +283,4 @@ Ao detectar duas faixas equivalentes:
 - [x] Playlists (`/api/playlists`): criar, renomear (nome único, sem diferenciar maiúsculas/acentos), apagar, adicionar faixas (a partir da biblioteca, de uma seleção ou salvando a fila), remover e reordenar (botões ▲▼). Faixas na lixeira somem da playlist e voltam se forem restauradas. Criar/renomear/apagar/adicionar entram na auditoria. Fora do escopo por enquanto: arrastar para reordenar, playlists inteligentes, importar/exportar M3U.
 
 - [x] **Cabeçalho reorganizado**: engrenagem no fim do cabeçalho; o botão de escanear virou a seção "Escanear" das Configurações (a barra de progresso continua no cabeçalho); o filtro "♥ Favoritas" virou a aba "Favoritas", depois de Playlists.
+- [x] **Escanear e licença só para admin**: `POST /api/scan` e `PATCH /api/tracks/{id}/license` exigem `library.manage` (quando há proteção); a seção "Escanear" é só de admin. Usuário comum só vê licença e se a faixa é editável (diálogo Informações).

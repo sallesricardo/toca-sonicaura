@@ -22,7 +22,7 @@ def login_required(monkeypatch):
 LIBRARY_ROUTES = [
     ("GET", "/api/trash"), ("POST", "/api/trash/1/restore"), ("DELETE", "/api/trash/1"),
     ("POST", "/api/organize"), ("GET", "/api/duplicates"), ("POST", "/api/duplicates/detect"),
-    ("POST", "/api/duplicates/1/resolve"),
+    ("POST", "/api/duplicates/1/resolve"), ("POST", "/api/scan"), ("PATCH", "/api/tracks/1/license"),
 ]
 
 

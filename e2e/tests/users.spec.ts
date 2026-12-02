@@ -85,10 +85,9 @@ test("usuário comum: só a própria conta e a própria atividade", async ({ pag
 
   await page.getByRole("button", { name: "Configurações", exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Seções de configurações" });
-  await expect(nav.getByRole("button")).toHaveText(["Escanear", "Atividade", "Usuários"]);
+  await expect(nav.getByRole("button")).toHaveText(["Atividade", "Usuários"]);
 
   // atividade: só a dela (o login dela), nada do que o chefe fez
-  await nav.getByRole("button", { name: "Atividade" }).click();
   await expect(page.locator("li").getByText("por maria").first()).toBeVisible();
   await expect(page.getByText("por chefe")).toHaveCount(0);
   await expect(page.getByTestId("retention")).toHaveCount(0);
