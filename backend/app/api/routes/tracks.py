@@ -13,8 +13,10 @@ from app.services.permissions import AUDIT_MANAGE, has_permission
 from app.services.track_info import build_info
 from app.services.scan_manager import scan_state
 from app import crud, models
-from app.schemas import PlaylistRef, TrackInfo, BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackRead, TrashItemRead
-from app.services.metadata import update_track_metadata
+from app.schemas import BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackLicenseUpdate, TrackRead, TrashItemRead
+from app.services.metadata import NotEditableError, update_track_metadata
+from app.services.permissions import LIBRARY_MANAGE
+from app.api.deps import permission_if_protected
 from app.services.text import normalize
 from app.services.trash import move_to_trash, undo_move
 from app.services.tags import TagWriteError
@@ -126,72 +128,6 @@ def get_track(track_id: int, db: Session = Depends(get_db)):
     return db_track
 
 
-@router.get("/{track_id}/info", response_model=TrackInfo)
-def track_info(
-    track_id: int,
-    db: Session = Depends(get_db),
-    user: Optional[models.User] = Depends(get_optional_user),
-):
-    """Todas as informações conhecidas da faixa: tags, arquivo (banco e disco), capa, hashes,
-    duplicatas, playlists, favorita e reproduções do usuário logado."""
-    t = crud.get_track(db, track_id)
-    if not t:
-        raise HTTPException(status_code=404, detail="Track not found")
-
-    path = t.caminho_arquivo
-    on_disk, disk_size, disk_mtime = False, None, None
-    try:
-        st = os.stat(path)
-        on_disk, disk_size = os.path.isfile(path), st.st_size
-        disk_mtime = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
-    except OSError:
-        pass
-
-    cover_origin = cover_file = None
-    if t.album and t.album.capa_caminho:
-        absolute = os.path.isabs(t.album.capa_caminho)
-        cover_origin = "pasta" if absolute else "cache"
-        cover_file = t.album.capa_caminho if absolute else os.path.basename(t.album.capa_caminho)
-
-    original = db.get(models.Track, t.duplicate_of_id) if t.duplicate_of_id else None
-    copies = db.query(models.Track).filter(models.Track.duplicate_of_id == t.id, models.Track.is_deleted == False).count()
-
-    playlists = (
-        db.query(models.Playlist)
-        .join(models.PlaylistTrack, models.PlaylistTrack.playlist_id == models.Playlist.id)
-        .filter(models.PlaylistTrack.track_id == t.id)
-        .order_by(models.Playlist.nome)
-        .all()
-    )
-    plays = db.query(models.AuditLog).filter(
-        models.AuditLog.action == "track_played", models.AuditLog.detail.like(f'%"track_id": {t.id},%')
-    )
-    favorite = None
-    if user:
-        plays = plays.filter(models.AuditLog.username == user.username)
-        favorite = db.query(models.Favorite).filter_by(user_id=user.id, track_id=t.id).first() is not None
-    last = plays.order_by(models.AuditLog.created_at.desc()).first()
-
-    return TrackInfo(
-        id=t.id, titulo=t.titulo, artista_nome=t.artista_nome, album_titulo=t.album_titulo,
-        album_artista_nome=t.album_artista_nome, numero_faixa=t.numero_faixa, genero=t.genero, ano=t.ano,
-        caminho_arquivo=path, nome_arquivo=os.path.basename(path), pasta=os.path.dirname(path),
-        formato=t.formato, bitrate=t.bitrate, duracao_segundos=t.duracao_segundos,
-        tamanho_bytes=t.tamanho_bytes,
-        modificado_em=datetime.fromtimestamp(t.mtime, tz=timezone.utc) if t.mtime else None,
-        no_disco=on_disk, tamanho_em_disco=disk_size, modificado_em_disco=disk_mtime,
-        album_id=t.album_id, capa_origem=cover_origin, capa_arquivo=cover_file,
-        file_hash=t.file_hash, partial_hash=t.partial_hash,
-        fingerprint_caracteres=len(t.fingerprint) if t.fingerprint else None,
-        duplicate_of_id=t.duplicate_of_id, duplicate_of_titulo=original.titulo if original else None,
-        duplicate_method=t.duplicate_method, duplicate_confidence=t.duplicate_confidence,
-        is_duplicate_resolved=t.is_duplicate_resolved, copias=copies,
-        is_missing=t.is_missing, created_at=t.created_at, updated_at=t.updated_at,
-        favorita=favorite, playlists=[PlaylistRef(id=p.id, nome=p.nome) for p in playlists],
-        reproducoes=plays.count(), ultima_reproducao=last.created_at if last else None,
-    )
-
-
 @router.post("/bulk-metadata", response_model=BulkMetadataResult)
 def bulk_update_metadata(
     request: Request,
@@ -221,7 +157,7 @@ def bulk_update_metadata(
         try:
             update_track_metadata(db, track, changes)
             updated += 1
-        except FileNotFoundError as e:
+        except (FileNotFoundError, NotEditableError) as e:
             db.rollback()
             failed.append(BulkFailure(id=track_id, titulo=title, error=str(e)))
         except TagWriteError as e:
@@ -265,6 +201,9 @@ def update_metadata(
         audit.record(db, "metadata_updated", username=user.username if user else None,
                      target=f"#{track_id} {updated.titulo}", detail={"campos": sorted(changes)}, ip=client_ip(request))
         return updated
+    except NotEditableError as e:
+        db.rollback()
+        raise HTTPException(status_code=403, detail=str(e))
     except FileNotFoundError as e:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(e))
@@ -274,6 +213,43 @@ def update_metadata(
     except OSError as e:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Falha ao gravar o arquivo: {e}")
+
+
+@router.patch("/{track_id}/license", response_model=TrackRead)
+def update_license(
+    request: Request,
+    track_id: int,
+    body: TrackLicenseUpdate,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
+):
+    """Define a licença, o link de origem e se o arquivo pode ser editado (dados só do catálogo:
+    nada é gravado no arquivo de áudio). Só administradores."""
+    changes = body.model_dump(exclude_unset=True)
+    if not changes:
+        raise HTTPException(status_code=400, detail="Nenhum campo para atualizar.")
+    track = crud.get_track(db, track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found")
+    detail = {}
+    if "licenca_id" in changes:
+        lid = changes["licenca_id"]
+        lic = db.get(models.License, lid) if lid is not None else None
+        if lid is not None and lic is None:
+            raise HTTPException(status_code=422, detail="Licença inexistente.")
+        track.licenca_id = lid
+        detail["licenca"] = lic.codigo if lic else None
+    if "url_origem" in changes:
+        track.url_origem = changes["url_origem"]
+        detail["url_origem"] = changes["url_origem"]
+    if "editavel" in changes:
+        track.editavel = changes["editavel"]
+        detail["editavel"] = changes["editavel"]
+    db.commit()
+    db.refresh(track)
+    audit.record(db, "track_license_updated", username=user.username if user else None,
+                 target=f"#{track_id} {track.titulo}", detail=detail, ip=client_ip(request))
+    return track
 
 
 @router.delete("/{track_id}", response_model=TrashItemRead)

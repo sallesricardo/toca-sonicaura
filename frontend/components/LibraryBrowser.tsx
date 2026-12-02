@@ -40,6 +40,9 @@ type Props = {
   onPlay: (track: Track, queue: Track[]) => void;
   onEdit: (track: Track) => void;
   onInfo: (track: Track) => void;
+  /** Administra licenças e origem das faixas */
+  canManage: boolean;
+  onLicense: (track: Track) => void;
   onTrash: (track: Track) => void;
   onEnqueue: (tracks: Track[]) => void;
   onPlayNext: (tracks: Track[]) => void;
@@ -128,6 +131,7 @@ const svgQueue = svg("M3 13h12v-2H3zm0-6v2h12V7zm0 10h8v-2H3zm14-4v-2h-2v2h-2v2h
 const svgPlaylist = svg("M4 6h12v2H4zm0 4h12v2H4zm0 4h8v2H4zm13-1v3h-3v2h3v3h2v-3h3v-2h-3v-3z");
 const svgEdit = svg("M3 17.25V21h3.75L17.8 9.94l-3.75-3.75zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75z");
 const svgInfo = svg("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z");
+const svgLicense = svg("M12 1 3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5zm-1 15-4-4 1.41-1.41L11 13.17l5.59-5.58L18 9z");
 const svgTrash = svg("M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.5l-1-1h-5l-1 1H5v2h14z");
 
 const control =
@@ -526,8 +530,12 @@ export default function LibraryBrowser(p: Props) {
                       items={[
                         { label: "Adicionar à fila", icon: svgQueue, onSelect: () => p.onEnqueue([t]) },
                         { label: "Adicionar à playlist", icon: svgPlaylist, onSelect: () => p.onAddToPlaylist([t]) },
-                        { label: "Editar metadados", icon: svgEdit, onSelect: () => p.onEdit(t) },
+                        {
+                          label: "Editar metadados", icon: svgEdit, onSelect: () => p.onEdit(t),
+                          disabled: !t.editavel, hint: t.editavel ? undefined : "Arquivo marcado como não editável",
+                        },
                         { label: "Informações", icon: svgInfo, onSelect: () => p.onInfo(t) },
+                        ...(p.canManage ? [{ label: "Licença e origem", icon: svgLicense, onSelect: () => p.onLicense(t) }] : []),
                         { label: "Mover para a lixeira", icon: svgTrash, onSelect: () => p.onTrash(t), danger: true },
                       ]}
                     />

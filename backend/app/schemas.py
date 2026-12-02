@@ -1,7 +1,7 @@
 from datetime import datetime
 from enum import Enum
 from typing import Optional, List
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class UserBase(BaseModel):
@@ -72,6 +72,11 @@ class TrackBase(BaseModel):
 
 class TrackRead(TrackBase):
     model_config = ConfigDict(from_attributes=True)
+
+    editavel: bool = True
+    licenca_id: Optional[int] = None
+    licenca_codigo: Optional[str] = None
+    url_origem: Optional[str] = None
 
     id: int
     artista_nome: Optional[str] = None
@@ -398,56 +403,62 @@ class AuditPurgeResult(BaseModel):
     deleted: bool
 
 
-class PlaylistRef(BaseModel):
+def _http_url(value: Optional[str]) -> Optional[str]:
+    """Links só podem ser http(s): o front os exibe como <a href> (nada de javascript:)."""
+    if value is None:
+        return None
+    value = value.strip()
+    if not value:
+        return None
+    if not value.lower().startswith(("http://", "https://")):
+        raise ValueError("O link precisa começar com http:// ou https://")
+    return value
+
+
+class LicenseBase(BaseModel):
+    nome: str = Field(min_length=1, max_length=200)
+    url: Optional[str] = Field(None, max_length=1000)
+    texto_exibicao: Optional[str] = Field(None, max_length=2000)
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, v: Optional[str]) -> Optional[str]:
+        return _http_url(v)
+
+
+class LicenseCreate(LicenseBase):
+    codigo: str = Field(min_length=1, max_length=50)
+
+
+class LicenseUpdate(BaseModel):
+    nome: Optional[str] = Field(None, min_length=1, max_length=200)
+    url: Optional[str] = Field(None, max_length=1000)
+    texto_exibicao: Optional[str] = Field(None, max_length=2000)
+
+    @field_validator("url")
+    @classmethod
+    def _check_url(cls, v: Optional[str]) -> Optional[str]:
+        return _http_url(v)
+
+
+class LicenseRead(LicenseBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
-    nome: str
+    codigo: str
+    em_uso: int = 0  # quantas faixas usam
 
 
-class TrackInfo(BaseModel):
-    """Tudo o que o app sabe sobre uma faixa/arquivo (banco + uma olhada no disco)."""
+class TrackLicenseUpdate(BaseModel):
+    """Só os campos enviados mudam; `licenca_id: null` remove a licença."""
 
-    id: int
-    # tags
-    titulo: str
-    artista_nome: Optional[str] = None
-    album_titulo: Optional[str] = None
-    album_artista_nome: Optional[str] = None
-    numero_faixa: Optional[int] = None
-    genero: Optional[str] = None
-    ano: Optional[int] = None
-    # arquivo
-    caminho_arquivo: str
-    nome_arquivo: str
-    pasta: str
-    formato: Optional[str] = None
-    bitrate: Optional[int] = None
-    duracao_segundos: Optional[float] = None
-    tamanho_bytes: Optional[int] = None  # o que o banco registrou no último scan
-    modificado_em: Optional[datetime] = None  # idem
-    no_disco: bool = False
-    tamanho_em_disco: Optional[int] = None
-    modificado_em_disco: Optional[datetime] = None
-    # capa
-    album_id: Optional[int] = None
-    capa_origem: Optional[str] = None  # "cache" (embutida) ou "pasta" (cover.jpg…)
-    capa_arquivo: Optional[str] = None
-    # identificação
-    file_hash: Optional[str] = None
-    partial_hash: Optional[str] = None
-    fingerprint_caracteres: Optional[int] = None
-    # duplicatas
-    duplicate_of_id: Optional[int] = None
-    duplicate_of_titulo: Optional[str] = None
-    duplicate_method: Optional[str] = None
-    duplicate_confidence: Optional[float] = None
-    is_duplicate_resolved: bool = False
-    copias: int = 0  # quantas outras faixas apontam esta como original
-    # biblioteca
-    is_missing: bool = False
-    created_at: datetime
-    updated_at: Optional[datetime] = None
-    # do usuário logado
-    favorita: Optional[bool] = None
-    playlists: List[PlaylistRef] = []
-    reproducoes: int = 0
-    ultima_reproducao: Optional[datetime] = None
+    model_config = ConfigDict(extra="forbid")
+
+    editavel: bool = True
+    licenca_id: Optional[int] = None
+    url_origem: Optional[str] = Field(None, max_length=1000)
+
+    @field_validator("url_origem")
+    @classmethod
+    def _check_url(cls, v: Optional[str]) -> Optional[str]:
+        return _http_url(v)

@@ -8,6 +8,9 @@ export type RowMenuItem = {
   icon: React.ReactNode;
   onSelect: () => void;
   danger?: boolean;
+  /** Mostra o item, mas sem permitir a ação (explique o motivo em `hint`) */
+  disabled?: boolean;
+  hint?: string;
 };
 
 const MENU_W = 224; // 14rem
@@ -114,12 +117,17 @@ export default function RowMenu({ label, items, className = "" }: { label: strin
                 role="menuitem"
                 type="button"
                 tabIndex={-1}
+                aria-disabled={it.disabled || undefined}
+                title={it.hint}
                 onClick={() => {
+                  if (it.disabled) return;
                   close(false);
                   it.onSelect();
                 }}
-                className={`flex h-10 w-full items-center gap-3 px-3 text-left outline-none transition hover:bg-white/10 focus:bg-white/10 ${
-                  it.danger ? "text-red-300" : "text-zinc-200"
+                className={`flex h-10 w-full items-center gap-3 px-3 text-left outline-none transition ${
+                  it.disabled
+                    ? "cursor-not-allowed text-zinc-600"
+                    : `hover:bg-white/10 focus:bg-white/10 ${it.danger ? "text-red-300" : "text-zinc-200"}`
                 }`}
               >
                 <span className="shrink-0 text-zinc-400" aria-hidden>{it.icon}</span>

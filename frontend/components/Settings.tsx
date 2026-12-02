@@ -4,17 +4,19 @@ import { useState } from "react";
 import type { Track } from "@/lib/api";
 import Activity from "./Activity";
 import Duplicates from "./Duplicates";
+import Licenses from "./Licenses";
 import MyAccount from "./MyAccount";
 import Organize from "./Organize";
 import TrashView from "./Trash";
 import Users from "./Users";
 
-type Section = "trash" | "organize" | "duplicates" | "activity" | "users";
+type Section = "trash" | "organize" | "duplicates" | "licenses" | "activity" | "users";
 
 const SECTIONS: { id: Section; label: string; hint: string; adminOnly: boolean }[] = [
   { id: "trash", label: "Lixeira", hint: "Restaurar ou excluir de vez", adminOnly: true },
   { id: "organize", label: "Organizar", hint: "Mover arquivos conforme o modelo de pastas", adminOnly: true },
   { id: "duplicates", label: "Duplicatas", hint: "Encontrar e resolver faixas repetidas", adminOnly: true },
+  { id: "licenses", label: "Licenças", hint: "Licenças das faixas e o texto que deve ser exibido", adminOnly: true },
   { id: "activity", label: "Atividade", hint: "Logins, scans, edições e músicas tocadas", adminOnly: false },
   { id: "users", label: "Usuários", hint: "Contas e permissões", adminOnly: false },
 ];
@@ -86,6 +88,9 @@ export default function Settings(p: Props) {
               onDetect={p.onDetect}
               onChanged={p.onChanged}
             />
+          </div>
+          <div hidden={section !== "licenses"}>
+            <Licenses active={p.active && section === "licenses"} onNotice={p.onNotice} />
           </div>
         </>
       )}

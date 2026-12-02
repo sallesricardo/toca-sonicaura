@@ -10,12 +10,18 @@ from app.services.trash import resolve_track_path
 import os
 
 
+class NotEditableError(Exception):
+    """A faixa está marcada como não editável (ex.: obra de terceiros que não admite alterações)."""
+
+
 def update_track_metadata(db: Session, track: models.Track, changes: Dict[str, Any]) -> models.Track:
     """Grava as tags no arquivo e atualiza o banco a partir do que o arquivo passou a conter.
 
     `changes`: campo -> valor (None/"" apaga a tag). Levanta FileNotFoundError se o
     arquivo sumiu e TagWriteError se a gravação falhar (nesse caso nada muda).
     """
+    if not track.editavel:
+        raise NotEditableError("Este arquivo está marcado como não editável.")
     path = resolve_track_path(track)
     if not os.path.isfile(path):
         raise FileNotFoundError(f"Arquivo não encontrado no disco: {track.caminho_arquivo}")

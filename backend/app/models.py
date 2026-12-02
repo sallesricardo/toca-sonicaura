@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -77,6 +78,20 @@ class Album(Base):
     tracks: Mapped[list["Track"]] = relationship(back_populates="album")
 
 
+class License(Base):
+    """Licença de uso das faixas (ex.: Creative Commons). `texto_exibicao` é o que precisa aparecer
+    junto da obra; `url` leva ao texto da licença."""
+
+    __tablename__ = "licenses"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    codigo: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    nome: Mapped[str] = mapped_column(String(200), nullable=False)
+    url: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    texto_exibicao: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Track(Base):
     __tablename__ = "tracks"
 
@@ -97,6 +112,11 @@ class Track(Base):
     busca: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     caminho_arquivo: Mapped[str] = mapped_column(String(1000), nullable=False)
+
+    # Pode ter as tags gravadas pelo app? (False p/ obras de terceiros, p.ex. CC com restrição a derivados)
+    editavel: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    licenca_id: Mapped[Optional[int]] = mapped_column(ForeignKey("licenses.id"), index=True, nullable=True)
+    url_origem: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)  # de onde foi baixada
     formato: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
     bitrate: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # kbps
     tamanho_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
@@ -127,6 +147,7 @@ class Track(Base):
 
     artista: Mapped[Optional["Artist"]] = relationship(back_populates="tracks")
     album: Mapped[Optional["Album"]] = relationship(back_populates="tracks")
+    licenca: Mapped[Optional["License"]] = relationship()
     duplicado_de: Mapped[Optional["Track"]] = relationship(
         remote_side=[id], back_populates="duplicados"
     )
@@ -143,6 +164,10 @@ class Track(Base):
     @property
     def album_artista_nome(self) -> Optional[str]:
         return self.album.artista.nome if self.album and self.album.artista else None
+
+    @property
+    def licenca_codigo(self) -> Optional[str]:
+        return self.licenca.codigo if self.licenca else None
 
     @property
     def has_cover(self) -> bool:

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { fetchTrackInfo, formatSize, formatTime, parseServerDate, type Track, type TrackInfo } from "@/lib/api";
+import { safeHref } from "@/lib/licenses";
 import Cover from "./Cover";
 
 const dt = (iso: string | null) => (iso ? parseServerDate(iso).toLocaleString("pt-BR") : null);
@@ -132,6 +133,20 @@ export default function InfoDialog({ track, onClose }: { track: Track; onClose: 
             ] : [["Duplicata", "não é duplicata de outra faixa"]]} />
             <Section title="Capa" rows={[
               ["Tem capa", yesNo(i.capa.tem_capa)], ["Origem", i.capa.origem], ["Arquivo", mono(i.capa.arquivo)],
+            ]} />
+            <Section title="Licença e origem" rows={[
+              ["Editável", yesNo(i.licenca.editavel)],
+              ["Licença", i.licenca.codigo ? (
+                safeHref(i.licenca.url)
+                  ? <a key="l" href={safeHref(i.licenca.url)!} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline">{i.licenca.nome ?? i.licenca.codigo}</a>
+                  : (i.licenca.nome ?? i.licenca.codigo)
+              ) : "não informada"],
+              ["Texto de exibição", i.licenca.texto_exibicao],
+              ["Baixada de", i.licenca.url_origem ? (
+                safeHref(i.licenca.url_origem)
+                  ? <a key="o" href={safeHref(i.licenca.url_origem)!} target="_blank" rel="noopener noreferrer" className="break-all text-emerald-400 hover:underline">{i.licenca.url_origem}</a>
+                  : i.licenca.url_origem
+              ) : null],
             ]} />
             <Section title="Uso" rows={[
               ["Favorita", i.uso.favorita === null ? null : yesNo(i.uso.favorita)],

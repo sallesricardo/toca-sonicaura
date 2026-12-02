@@ -50,10 +50,10 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
   - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos (coluna normalizada no banco), filtros (gênero, ano, formato), ordenação e "Carregar mais".
   - **Ações em massa** com barra de progresso: **editar metadados** (artista, álbum, artista do álbum, gênero e ano, gravados em cada arquivo; dá para selecionar todas as faixas do filtro), mover para a lixeira, restaurar/excluir da lixeira, tocar a seguir e adicionar à fila.
-  - Na lista de faixas, cada linha mostra só o **favoritar** e um menu de **três pontinhos** (adicionar à fila ou à playlist, editar metadados, **informações do arquivo**, mover para a lixeira), navegável pelo teclado (setas, Esc).
+  - Na lista de faixas, cada linha mostra só o **favoritar** e um menu de **três pontinhos** (adicionar à fila ou à playlist, editar metadados, **informações do arquivo**, **licença e origem** (admin), mover para a lixeira), navegável pelo teclado (setas, Esc).
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
-  - Ícone de engrenagem (**Configurações**): administradores veem **Lixeira**, **Organizar**, **Duplicatas**, **Atividade** (log de todos, com exportação e limpeza) e **Usuários** (criar, papel, ativar/desativar, redefinir senha, excluir, com a última atividade de cada um). Usuários comuns veem só **Atividade** (apenas as próprias ações) e **Usuários** (apenas a própria conta, para trocar a senha informando a atual),
+  - Ícone de engrenagem (**Configurações**): administradores veem **Lixeira**, **Organizar**, **Duplicatas**, **Licenças**, **Atividade** (log de todos, com exportação e limpeza) e **Usuários** (criar, papel, ativar/desativar, redefinir senha, excluir, com a última atividade de cada um). Usuários comuns veem só **Atividade** (apenas as próprias ações) e **Usuários** (apenas a própria conta, para trocar a senha informando a atual),
 
 ---
 
@@ -245,6 +245,11 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `POST` | `/api/duplicates/detect` | Reanalisa duplicatas em background, sem reescanear o disco |
 | `POST` | `/api/duplicates/{id}/resolve` | Resolve a duplicata `{id}` com `{"action": "keep" \| "invert" \| "ignore"}`; `keep`/`invert` movem o arquivo descartado para a lixeira |
 | `GET` | `/api/tracks/{id}/info` | Tudo o que se sabe do arquivo: etiquetas, arquivo, estado atual no disco (existe, mudou desde o scan, taxa de amostragem, canais), hashes, duplicata, capa, favorita, playlists e reproduções (tabela `track_plays`, uma linha por reprodução, independente da retenção da auditoria; usuário comum vê as próprias, admin as de todos) |
+| `PATCH` | `/api/tracks/{id}/license` | (admin) Define `licenca_id`, `url_origem` (link de onde foi baixada, só http/https) e `editavel`. Dados só do catálogo: nada é gravado no arquivo de áudio |
+| `GET` | `/api/licenses` | Lista as licenças (com `em_uso`); qualquer usuário logado |
+| `POST` / `PATCH` / `DELETE` | `/api/licenses[/{id}]` | (admin) Cadastra, edita e exclui licenças (nome, link e texto de exibição); excluir uma licença em uso devolve 409 |
+
+> **Faixas não editáveis:** com `editavel = false`, `PATCH /api/tracks/{id}/metadata` devolve 403 e a edição em lote lista a faixa em `failed`. O menu de três pontinhos mostra "Editar metadados" desabilitado. A migração cadastra CC0, domínio público e as CC 4.0 (BY, BY-SA, BY-NC, BY-NC-SA, BY-ND, BY-NC-ND) com link e texto de exibição.
 | `POST` | `/api/tracks/bulk-metadata` | Aplica os mesmos metadados (`artista`, `album`, `album_artista`, `genero`, `ano`; `null`/`""` apaga) a até 200 faixas (`ids`). Cada faixa é gravada de forma independente; falhas vêm em `failed`. Recusado durante um scan |
 | `PATCH` | `/api/tracks/{id}/metadata` | Atualiza metadados no banco e grava no arquivo físico (só os campos enviados; `null`/`""` apaga a tag) |
 | `GET` | `/api/suggestions?q=&tipo=` | Sugestões de artistas/álbuns já existentes (`tipo`: `artista`, `album` ou `todos`) |

@@ -45,6 +45,10 @@ export type Track = {
   duplicate_of_id: number | null;
   duplicate_method: DuplicateMethod | null;
   duplicate_confidence: number | null;
+  editavel: boolean;
+  licenca_id: number | null;
+  licenca_codigo: string | null;
+  url_origem: string | null;
 };
 
 export type DuplicateMethod = "filename_size" | "partial_hash" | "hash" | "fingerprint";
@@ -521,6 +525,10 @@ export type TrackInfo = {
   };
   estado: { na_lixeira: boolean; arquivo_ausente: boolean; excluida: boolean };
   capa: { tem_capa: boolean; origem: string | null; arquivo: string | null };
+  licenca: {
+    editavel: boolean; codigo: string | null; nome: string | null; url: string | null;
+    texto_exibicao: string | null; url_origem: string | null;
+  };
   uso: {
     favorita: boolean | null;
     playlists: { id: number; nome: string }[];

@@ -119,5 +119,13 @@ def build_info(db: Session, track: models.Track, user: Optional[models.User], on
             "playlists": [{"id": i, "nome": n} for i, n in playlists],
             "reproducoes": _plays(db, track.id, user.id if (only_own_plays and user) else None),
         },
+        "licenca": {
+            "editavel": track.editavel,
+            "codigo": track.licenca.codigo if track.licenca else None,
+            "nome": track.licenca.nome if track.licenca else None,
+            "url": track.licenca.url if track.licenca else None,
+            "texto_exibicao": track.licenca.texto_exibicao if track.licenca else None,
+            "url_origem": track.url_origem,
+        },
         "registro": {"adicionada_em": track.created_at, "atualizada_em": track.updated_at},
     }
