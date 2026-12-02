@@ -289,3 +289,4 @@ Ao detectar duas faixas equivalentes:
 - [x] **Reler licenças dos arquivos**: `POST /api/scan/licenses` (admin) e botão em Configurações › Escanear; job em background (`kind: "licenses"`) que aplica as mesmas regras do scan às faixas já indexadas, sem reescanear o resto.
 - [x] **Correção**: o diálogo Informações checava o disco usando o caminho relativo guardado pelo scan (relativo a MUSIC_DIR), resolvido contra a pasta de execução; agora usa `resolve_track_path` e mostra também o "Caminho completo".
 - [x] **Lista sem piscar durante o scan**: recarga em segundo plano não esmaece mais a lista (`usePaged`), e durante o scan ela só recarrega quando entrou/mudou/sumiu alguma faixa, no máximo a cada 3 s (antes: a cada 1 s, sempre).
+- [x] **Tag de licença na lista**: o código da licença aparece como etiqueta ao lado do título da faixa (tooltip "Licença: …").

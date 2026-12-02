@@ -32,6 +32,9 @@ test("licenças: cadastrar, atribuir a uma faixa, proteger contra edição e ver
   await dialog.getByRole("button", { name: "Salvar" }).click();
   await expect(dialog).toHaveCount(0);
 
+  // a licença aparece como tag ao lado do título, só na faixa que a tem
+  await expect(page.locator('[title="Licença: CC-BY-4.0"]')).toHaveCount(1);
+
   // a edição fica bloqueada no menu
   await page.getByRole("button", { name: "Ações de Halo" }).first().click();
   await expect(page.getByRole("menuitem", { name: "Editar metadados" })).toHaveAttribute("aria-disabled", "true");

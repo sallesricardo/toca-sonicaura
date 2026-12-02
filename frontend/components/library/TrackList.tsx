@@ -66,7 +66,18 @@ export default function TrackList(p: Props) {
                 </span>
                 <Cover albumId={t.album_id} hasCover={t.has_cover} size={40} />
                 <span className="min-w-0">
-                  <span className={`block truncate text-sm ${active ? "text-emerald-400" : ""}`}>{t.titulo}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span className={`truncate text-sm ${active ? "text-emerald-400" : ""}`}>{t.titulo}</span>
+                    {t.licenca_codigo && (
+                      <span
+                        aria-hidden="true"
+                        title={`Licença: ${t.licenca_codigo}`}
+                        className="shrink-0 rounded border border-white/15 px-1.5 text-[10px] font-medium leading-4 text-zinc-400"
+                      >
+                        {t.licenca_codigo}
+                      </span>
+                    )}
+                  </span>
                   <span className="block truncate text-xs text-zinc-400 sm:hidden">{t.artista_nome ?? "Artista Desconhecido"}</span>
                 </span>
                 <span className="hidden min-w-0 sm:block">
