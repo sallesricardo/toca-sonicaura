@@ -57,3 +57,13 @@ export async function updateTrackLicense(trackId: number, patch: TrackLicensePat
   if (!res.ok) return fail(res, "Falha ao salvar a licença da faixa");
   return res.json();
 }
+
+/** Mesma licença (e/ou permissão de edição) para até 200 faixas. Só catálogo; só admin. */
+export async function bulkUpdateLicense(
+  ids: number[],
+  patch: { licenca_id?: number | null; editavel?: boolean },
+): Promise<{ updated: number; failed: { id: number; titulo: string | null; error: string }[] }> {
+  const res = await apiFetch(`/api/tracks/bulk-license`, { method: "POST", headers: json, body: JSON.stringify({ ids, ...patch }) });
+  if (!res.ok) return fail(res, "Falha ao aplicar a licença");
+  return res.json();
+}

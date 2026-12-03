@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { usePaged } from "@/lib/usePaged";
 import BulkEditDialog from "./BulkEditDialog";
+import BulkLicenseDialog from "./BulkLicenseDialog";
 import AlbumGrid from "./library/AlbumGrid";
 import ArtistGrid from "./library/ArtistGrid";
 import BulkBar from "./library/BulkBar";
@@ -78,6 +79,7 @@ export default function LibraryBrowser(p: Props) {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Map<number, Track>>(new Map());
   const [bulkEditing, setBulkEditing] = useState(false);
+  const [bulkLicensing, setBulkLicensing] = useState(false);
   const [selectingAll, setSelectingAll] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
@@ -369,6 +371,8 @@ export default function LibraryBrowser(p: Props) {
           onEnqueue={() => { p.onEnqueue(chosen); onNotice("ok", `${chosen.length} faixa(s) adicionadas à fila.`); }}
           onAddToPlaylist={() => p.onAddToPlaylist(chosen)}
           onEdit={() => setBulkEditing(true)}
+          canManage={p.canManage}
+          onLicense={() => setBulkLicensing(true)}
           onTrash={bulkTrash}
           onCancel={exitSelect}
         />
@@ -420,6 +424,21 @@ export default function LibraryBrowser(p: Props) {
         >
           {cur.loading ? "Carregando…" : `Carregar mais (${cur.items.length}/${cur.total})`}
         </button>
+      )}
+      {bulkLicensing && (
+        <BulkLicenseDialog
+          ids={chosen.map((t) => t.id)}
+          onClose={() => setBulkLicensing(false)}
+          onDone={(r) => {
+            setBulkLicensing(false);
+            exitSelect();
+            onNotice(
+              r.failed.length ? "error" : "ok",
+              r.failed.length ? `${r.updated} faixa(s) atualizadas; ${r.failed.length} falharam.` : `${r.updated} faixa(s) atualizadas.`,
+            );
+            p.onChanged();
+          }}
+        />
       )}
       {bulkEditing && (
         <BulkEditDialog

@@ -11,7 +11,7 @@ from app.services.permissions import AUDIT_MANAGE, has_permission
 from app.services.track_info import build_info
 from app.services.scan_manager import scan_state
 from app import models
-from app.schemas import BulkFailure, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackLicenseUpdate, TrackRead, TrashItemRead
+from app.schemas import BulkFailure, BulkLicenseUpdate, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackLicenseUpdate, TrackRead, TrashItemRead
 from app.services.metadata import NotEditableError, update_track_metadata
 from app.services.permissions import LIBRARY_MANAGE
 from app.api.deps import permission_if_protected
@@ -141,6 +141,36 @@ def track_info(
         raise HTTPException(status_code=404, detail="Track not found")
     only_own = get_settings().protected and not has_permission(user, AUDIT_MANAGE)
     return build_info(db, track, user, only_own)
+
+
+@router.post("/bulk-license", response_model=BulkMetadataResult)
+def bulk_update_license(
+    request: Request,
+    body: BulkLicenseUpdate,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(permission_if_protected(LIBRARY_MANAGE)),
+):
+    """Aplica a mesma licença (e/ou a permissão de edição) a até 200 faixas. Só catálogo: nenhum
+    arquivo de áudio é tocado. Só administradores. Faixas inexistentes vêm em `failed`."""
+    changes = body.model_dump(exclude_unset=True, exclude={"ids"})
+    if not changes:
+        raise HTTPException(status_code=400, detail="Nenhum campo para atualizar.")
+    updated = 0
+    failed: List[BulkFailure] = []
+    for track_id in dict.fromkeys(body.ids):
+        track = get_track_or_none(db, track_id)
+        if not track:
+            failed.append(BulkFailure(id=track_id, error="Faixa não encontrada."))
+            continue
+        try:
+            detail = apply_license_changes(db, track, changes)
+        except UnknownLicenseError as e:
+            raise HTTPException(status_code=422, detail=str(e))  # a licença é a mesma para todas: nada foi alterado
+        updated += 1
+    audit.record(db, "track_license_bulk_updated", username=user.username if user else None,
+                 target=f"{updated} faixa(s)", detail={**detail, "atualizadas": updated, "falhas": len(failed)} if updated else {"falhas": len(failed)},
+                 ip=client_ip(request))
+    return BulkMetadataResult(updated=updated, failed=failed)
 
 
 @router.get("/{track_id}", response_model=TrackRead)

@@ -82,6 +82,17 @@ class BulkMetadataResult(BaseModel):
     failed: List[BulkFailure]
 
 
+class BulkLicenseUpdate(BaseModel):
+    """Licença e/ou "editável" para várias faixas. Só os campos enviados mudam; `licenca_id: null`
+    remove a licença. O link de origem é de cada faixa e não entra em lote."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ids: List[int] = Field(min_length=1, max_length=200)
+    licenca_id: Optional[int] = None
+    editavel: bool = True
+
+
 class TrackLicenseUpdate(BaseModel):
     """Só os campos enviados mudam; `licenca_id: null` remove a licença."""
 

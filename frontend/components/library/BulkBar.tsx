@@ -16,6 +16,9 @@ type Props = {
   onEnqueue: () => void;
   onAddToPlaylist: () => void;
   onEdit: () => void;
+  /** Só administradores atribuem licença */
+  canManage: boolean;
+  onLicense: () => void;
   onTrash: () => void;
   onCancel: () => void;
 };
@@ -60,6 +63,11 @@ export default function BulkBar(p: Props) {
         <button disabled={!p.chosen.length || !!p.progress} onClick={p.onEdit} className={`${control} disabled:opacity-40`}>
           Editar metadados
         </button>
+        {p.canManage && (
+          <button disabled={!p.chosen.length || !!p.progress} onClick={p.onLicense} className={`${control} disabled:opacity-40`}>
+            Licença…
+          </button>
+        )}
         <button disabled={!p.chosen.length || !!p.progress} onClick={p.onTrash} className={`${control} text-red-300 disabled:opacity-40`}>
           Mover para a lixeira
         </button>
