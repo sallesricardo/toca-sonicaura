@@ -17,4 +17,5 @@ def health(db: Session = Depends(get_db)) -> HealthRead:
         auth_required=get_settings().protected,
         login_required=get_settings().AUTH_REQUIRED,
         registration_open=registration_open(db),
+        musicbrainz_enabled=get_settings().MUSICBRAINZ_ENABLED,
     )

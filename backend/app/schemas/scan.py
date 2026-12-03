@@ -37,3 +37,4 @@ class HealthRead(BaseModel):
     auth_required: bool = False
     login_required: bool = False  # a tela de login vem antes de tudo
     registration_open: bool = True
+    musicbrainz_enabled: bool = False  # o app oferece "Buscar no MusicBrainz" (só admin vê)

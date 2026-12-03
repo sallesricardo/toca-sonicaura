@@ -42,6 +42,7 @@ type Props = {
   /** Administra licenças e origem das faixas */
   canManage: boolean;
   onLicense: (track: Track) => void;
+  onMusicBrainz?: (track: Track) => void;
   onTrash: (track: Track) => void;
   onEnqueue: (tracks: Track[]) => void;
   onPlayNext: (tracks: Track[]) => void;
@@ -393,6 +394,7 @@ export default function LibraryBrowser(p: Props) {
           onEdit={p.onEdit}
           onInfo={p.onInfo}
           onLicense={p.onLicense}
+          onMusicBrainz={p.onMusicBrainz}
           onTrash={p.onTrash}
         />
       ) : view === "artists" ? (

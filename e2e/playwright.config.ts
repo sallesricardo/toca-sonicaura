@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test";
-import { API, BACKEND_PORT, FRONTEND_PORT, WEB, backendDir, backendEnv, frontendDir, python } from "./env";
+import { API, BACKEND_PORT, MB_STUB_PORT, FRONTEND_PORT, WEB, backendDir, backendEnv, frontendDir, python } from "./env";
 
 // Os testes compartilham um único backend/banco: rodam um por vez e cada um recria o seu estado.
 export default defineConfig({
@@ -18,6 +18,12 @@ export default defineConfig({
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: [
+    {
+      command: `node mb-stub.js ${MB_STUB_PORT}`,
+      cwd: __dirname,
+      url: `http://127.0.0.1:${MB_STUB_PORT}/ws/2/recording`,
+      reuseExistingServer: !process.env.CI,
+    },
     {
       command: `"${python}" -m alembic upgrade head && "${python}" -m uvicorn app.main:app --port ${BACKEND_PORT}`,
       cwd: backendDir,

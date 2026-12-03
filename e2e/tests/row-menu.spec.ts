@@ -12,7 +12,7 @@ test("lista de faixas: só favoritar e o menu de três pontinhos; o menu fecha c
   const trigger = row.getByRole("button", { name: "Ações de Halo" });
   await trigger.click();
   const menu = page.getByRole("menu", { name: "Ações de Halo" });
-  await expect(menu.getByRole("menuitem")).toHaveText(["Adicionar à fila", "Adicionar à playlist", "Editar metadados", "Informações", "Licença e origem", "Mover para a lixeira"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["Adicionar à fila", "Adicionar à playlist", "Editar metadados", "Informações", "Buscar no MusicBrainz", "Licença e origem", "Mover para a lixeira"]);
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(menu.getByRole("menuitem").first()).toBeFocused();
 

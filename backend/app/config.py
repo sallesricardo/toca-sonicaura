@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     # Threads usadas para calcular fingerprints (cada uma roda um fpcalc/ffmpeg)
     FINGERPRINT_WORKERS: int = 4
     DEBUG: bool = False
+    # Sugestões de metadados e capas pelo MusicBrainz (serviço de terceiros). Desligado por padrão: ao ligar,
+    # título, artista, álbum e duração das faixas consultadas saem do servidor. O MusicBrainz exige que o
+    # app se identifique: informe um e-mail ou site de contato em MUSICBRAINZ_CONTACT.
+    MUSICBRAINZ_ENABLED: bool = False
+    MUSICBRAINZ_CONTACT: str = ""
+    MUSICBRAINZ_URL: str = "https://musicbrainz.org/ws/2"
+    COVERART_URL: str = "https://coverartarchive.org"
     # Permite o scan de pastas fora de MUSIC_DIR (via `music_dir` na API). Desligado por segurança.
     ALLOW_SCAN_OUTSIDE_MUSIC_DIR: bool = False
     # Proxies reversos confiáveis (IPs ou CIDRs, separados por vírgula). Só deles aceitamos

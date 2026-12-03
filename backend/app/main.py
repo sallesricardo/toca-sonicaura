@@ -7,7 +7,7 @@ import logging
 from app.api.deps import require_login_for_all
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses, musicbrainz
 from app.services import audit as audit_service
 
 from app.services.errors import DomainError
@@ -69,7 +69,7 @@ async def domain_error_handler(_request: Request, exc: DomainError):
 
 
 # Saúde e autenticação são públicas; as demais exigem login quando AUTH_REQUIRED está ligado.
-for _module in (tracks, scan, stream, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses):
+for _module in (tracks, scan, stream, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses, musicbrainz):
     app.include_router(_module.router, prefix="/api", dependencies=_login)
 
 

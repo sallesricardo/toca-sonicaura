@@ -185,6 +185,9 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `DEBUG` | `false` | Ativa recarregamento automático e logs detalhados. |
 | `ORGANIZE_TEMPLATE` | `{Artista}/{Álbum}/{Número} - {Título}.{ext}` | Regra padrão da organização. Campos: `{Artista}` (do álbum), `{ArtistaFaixa}`, `{Álbum}`, `{Número}`, `{Título}`, `{Ano}`, `{Gênero}`, `{ext}`. |
 | `ENABLE_FINGERPRINT` | `true` | Liga a camada 4 (fingerprint acústico; CPU intensiva). Exige `libchromaprint` e `ffmpeg` no sistema; se faltarem, a camada é pulada. |
+| `MUSICBRAINZ_ENABLED` | `false` | Liga "Buscar no MusicBrainz" no menu da faixa (só admin): sugere artista, álbum, ano, nº da faixa, gênero e capa a partir da base aberta MusicBrainz / Cover Art Archive. **Envia título, artista, álbum e duração da faixa consultada a esses serviços**; por isso vem desligado. Nada é gravado sem o admin escolher os campos. |
+| `MUSICBRAINZ_CONTACT` | (vazio) | E-mail ou site de contato, obrigatório quando ligado: o MusicBrainz exige que o app se identifique no `User-Agent`. As consultas respeitam o limite de 1 por segundo e ficam em cache por 24 h na memória. |
+| `MUSICBRAINZ_URL` / `COVERART_URL` | endereços oficiais | Só para apontar a outro servidor (espelho próprio ou testes). |
 | `ALLOW_SCAN_OUTSIDE_MUSIC_DIR` | `false` | Por segurança, `POST /api/scan` só aceita `MUSIC_DIR` (ou subpastas). `true` libera qualquer pasta. O botão da interface sempre escaneia `MUSIC_DIR`. |
 | `TRUSTED_PROXIES` | _(vazio)_ | IPs/CIDRs de proxies reversos confiáveis (ex.: `172.18.0.0/16`). Só deles o `X-Forwarded-For` é usado para o IP do cliente na auditoria e no limite de login. |
 | `FINGERPRINT_WORKERS` | `4` | Threads para calcular fingerprints (a 1ª análise de ~5000 faixas leva alguns minutos; as seguintes reaproveitam o cache). |
@@ -212,6 +215,8 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `POST` | `/api/auth/login` | Autenticação: devolve o token JWT e grava a sessão num cookie `httpOnly` (o navegador usa o cookie; clientes de API podem usar `Authorization: Bearer`) |
 | `POST` | `/api/auth/logout` | Apaga o cookie de sessão |
 | `GET` | `/api/auth/me` | Retorna dados do usuário autenticado |
+| `GET` | `/api/musicbrainz/tracks/{id}` | (admin, MusicBrainz ligado) Candidatos para a faixa (título, artista, álbum, ano, nº, gênero, duração, pontuação); só sugere |
+| `POST` | `/api/musicbrainz/tracks/{id}/cover` | (admin) Usa a capa frontal do lançamento escolhido (`release_id`) como capa do álbum da faixa |
 | `POST` | `/api/scan/licenses` | (admin) Relê só a licença/origem das tags de todas as faixas já indexadas, em background (acompanhe em `/api/scan/status`, `kind: "licenses"`); não troca licença já definida |
 | `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |. (admin) Também lê copyright/licença/link de origem das tags e guarda em `licenca_arquivo`; só associa uma licença cadastrada se a faixa ainda não tiver uma
 | `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |

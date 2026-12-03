@@ -20,3 +20,9 @@ class Conflict(DomainError):
 
 class Invalid(DomainError):
     status_code = 422
+
+
+class Unavailable(DomainError):
+    """Serviço externo desligado, mal configurado ou fora do ar."""
+
+    status_code = 503

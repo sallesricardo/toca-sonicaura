@@ -4,6 +4,7 @@ import * as path from "node:path";
 
 export const BACKEND_PORT = 8123;
 export const FRONTEND_PORT = 3123;
+export const MB_STUB_PORT = 8124;
 export const API = `http://localhost:${BACKEND_PORT}`;
 export const WEB = `http://localhost:${FRONTEND_PORT}`;
 
@@ -25,5 +26,10 @@ export const backendEnv: Record<string, string> = {
   SECRET_KEY_FILE: path.join(work, "secret_key"),
   CORS_ORIGINS: WEB,
   PORT: String(BACKEND_PORT),
+  // MusicBrainz de mentira (e2e/mb-stub.js): nenhum teste fala com a internet
+  MUSICBRAINZ_ENABLED: "true",
+  MUSICBRAINZ_CONTACT: "e2e@example.org",
+  MUSICBRAINZ_URL: `http://127.0.0.1:${MB_STUB_PORT}/ws/2`,
+  COVERART_URL: `http://127.0.0.1:${MB_STUB_PORT}/cover`,
 };
 export const workDir = work;
