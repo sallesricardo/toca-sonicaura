@@ -16,6 +16,8 @@ export type PlayerHandle = {
   toggleMute: () => void;
   /** Segundos já tocados da faixa atual */
   getPosition: () => number;
+  /** Vai para um ponto da faixa atual (segundos) */
+  seekTo: (seconds: number) => void;
 };
 
 type Props = {
@@ -176,6 +178,9 @@ export default function Player({
     toggleMute: () => setMuted((m) => !m),
     // enquanto a retomada não foi aplicada, a posição "real" ainda é a guardada
     getPosition: () => pendingStart.current ?? audioRef.current?.currentTime ?? 0,
+    seekTo: (sec) => {
+      if (Number.isFinite(sec) && sec >= 0) seek(sec);
+    },
   }));
 
   /** Informa o servidor (a cada ~5 s tocando e a cada play/pause). Falhas são ignoradas. */

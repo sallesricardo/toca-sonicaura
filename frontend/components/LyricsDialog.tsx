@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { deleteLyrics, fetchLyrics, fetchLyricsOnline, type Lyrics, type Track } from "@/lib/api";
+import { activeLine, parseLrc } from "@/lib/lrc";
 
 /** Texto para ler: a letra simples ou, se só houver a sincronizada, ela sem as marcas de tempo. */
 function readable(l: Lyrics): string {
@@ -10,11 +11,30 @@ function readable(l: Lyrics): string {
 }
 
 /** Letra da faixa: guardada no app, ou buscada no LRCLIB quando alguém pede. */
-export default function LyricsDialog({ track, canManage, onClose }: { track: Track; canManage: boolean; onClose: () => void }) {
+export default function LyricsDialog({
+  track,
+  canManage,
+  playing,
+  getPosition,
+  onSeek,
+  onClose,
+}: {
+  track: Track;
+  canManage: boolean;
+  /** Esta é a faixa que está carregada no player: a letra sincronizada acompanha o tempo */
+  playing: boolean;
+  getPosition: () => number;
+  onSeek: (seconds: number) => void;
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
   const [lyrics, setLyrics] = useState<Lyrics | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [active, setActive] = useState(-1);
+  const activeRef = useRef<HTMLLIElement>(null);
+  const lines = useMemo(() => parseLrc(lyrics?.synced), [lyrics?.synced]);
+  const follow = playing && lines.length > 0;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -25,6 +45,20 @@ export default function LyricsDialog({ track, canManage, onClose }: { track: Tra
       .catch((e) => !c.signal.aborted && setError(e instanceof Error ? e.message : "Falha ao carregar."));
     return () => c.abort();
   }, [track.id]);
+
+  // acompanha o tempo do player (4x por segundo) enquanto esta é a faixa carregada
+  useEffect(() => {
+    if (!follow) return;
+    const tick = () => setActive(activeLine(lines, getPosition()));
+    const id = setInterval(tick, 250);
+    tick();
+    return () => clearInterval(id);
+  }, [follow, lines, getPosition]);
+
+  useEffect(() => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    activeRef.current?.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+  }, [active]);
 
   async function run(action: () => Promise<Lyrics | void>, onDone: (r: Lyrics | void) => void) {
     setBusy(true);
@@ -60,7 +94,23 @@ export default function LyricsDialog({ track, canManage, onClose }: { track: Tra
           lyrics.instrumental && !lyrics.plain && !lyrics.synced ? (
             <p className="text-sm text-zinc-400">Faixa instrumental.</p>
           ) : (
-            <pre className="mb-3 max-h-[55dvh] overflow-y-auto whitespace-pre-wrap font-sans text-sm leading-relaxed">{readable(lyrics)}</pre>
+            follow ? (
+              <ul aria-label="Letra sincronizada" className="mb-3 max-h-[55dvh] space-y-1 overflow-y-auto text-sm leading-relaxed">
+                {lines.map((l, i) => (
+                  <li key={`${l.time}-${i}`} ref={i === active ? activeRef : undefined}>
+                    <button
+                      onClick={() => onSeek(l.time)}
+                      aria-current={i === active ? "true" : undefined}
+                      className={`block w-full rounded px-2 py-0.5 text-left transition ${i === active ? "bg-emerald-400/10 font-medium text-emerald-300" : "text-zinc-400 hover:text-zinc-100"}`}
+                    >
+                      {l.text || "♪"}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <pre className="mb-3 max-h-[55dvh] overflow-y-auto whitespace-pre-wrap font-sans text-sm leading-relaxed">{readable(lyrics)}</pre>
+            )
           )
         )}
 

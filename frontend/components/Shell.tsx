@@ -220,6 +220,8 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     help: () => setHelpOpen(true),
   });
 
+  const getPosition = useCallback(() => playerRef.current?.getPosition() ?? 0, []);
+
   const library = (onlyFavorites: boolean) => (
     <LibraryBrowser
     dataVersion={dataVersion}
@@ -326,6 +328,9 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
           key={lyricsFor.id}
           track={lyricsFor}
           canManage={me?.role === "admin" || !health.authRequired}
+          playing={pq.current?.id === lyricsFor.id}
+          getPosition={getPosition}
+          onSeek={(s) => playerRef.current?.seekTo(s)}
           onClose={() => setLyricsFor(null)}
         />
       )}
