@@ -24,6 +24,7 @@ import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
 import Credits from "./Credits";
 import Header, { type Tab } from "./Header";
+import { readTab, resetUrl, updateUrl, writeTab } from "@/lib/urlState";
 import ScanBar from "./ScanBar";
 
 type Notice = { kind: "ok" | "error"; text: string };
@@ -37,7 +38,7 @@ type ShellProps = {
 };
 
 export default function Shell({ initialMe = null, loginRequired = false, onLogout }: ShellProps = {}) {
-  const [tab, setTab] = useState<Tab>("library");
+  const [tabState, setTabState] = useState<Tab>(readTab); // a aba vem da URL (recarregar e links mantêm a tela)
   const { scan, running, error, showResult, dataVersion, bump, start } = useScan();
   const health = useHealth();
   const pq = usePlayerQueue();
@@ -128,6 +129,17 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     return () => c.abort();
   }, [username, dataVersion]);
   const favorites = me ? favIds : null; // null = recurso indisponível (sem login)
+  // "Favoritas" não existe sem login: um link para ela cai na biblioteca
+  const tab: Tab = tabState === "favorites" && !favorites ? "library" : tabState;
+  const setTab = useCallback((t: Tab) => {
+    setTabState(t);
+    updateUrl((p) => writeTab(p, t), "push");
+  }, []);
+  useEffect(() => {
+    const onPop = () => setTabState(readTab());
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   async function toggleFavorite(trackId: number) {
     if (!me) return;
@@ -151,6 +163,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
 
   function logout() {
     void apiLogout();
+    resetUrl();
     setMe(null);
     if (onLogout) onLogout();
     else notify("ok", "Você saiu.");
@@ -248,6 +261,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     onChanged={bump}
     onNotice={notify}
     onlyFavorites={onlyFavorites}
+    syncUrl={!onlyFavorites && tab === "library"}
     />
   );
 

@@ -53,6 +53,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
   - Na lista de faixas, cada linha mostra só o **favoritar** e um menu de **três pontinhos** (adicionar à fila ou à playlist, editar metadados, **informações do arquivo**, **licença e origem** (admin), mover para a lixeira), navegável pelo teclado (setas, Esc).
   - Player com **fila de reprodução** (persistente: ao recarregar a página ela volta pausada, na posição em que você parou), aleatório, repetir (fila/uma), mudo e volume persistente.
   - **Atalhos de teclado** (pressione `?` na interface): `Espaço` toca/pausa, `←/→` busca (±5 s; com `Shift` ±30 s), `Shift+↑/↓` volume, `M` mudo, `N`/`P` próxima/anterior, `S` aleatório, `R` repetir, `Q` fila, `/` busca.
+  - **Estado na URL**: aba, seção de Configurações e busca/filtros/ordem da biblioteca ficam na URL (`?aba=playlists`, `?q=halo&genero=Rock`…); recarregar a página, o botão "voltar" e links mantêm a tela.
   - Cabeçalho: abas **Biblioteca**, **Playlists** e **Favoritas**; ao final ficam a ajuda, o usuário/Sair e a engrenagem. Ícone de engrenagem (**Configurações**): administradores veem **Escanear**, **Lixeira**, **Organizar**, **Duplicatas**, **Licenças**, **Atividade** (log de todos, com exportação e limpeza) e **Usuários** (criar, papel, ativar/desativar, redefinir senha, excluir, com a última atividade de cada um). Usuários comuns veem só **Atividade** (apenas as próprias ações) e **Usuários** (apenas a própria conta, para trocar a senha informando a atual),
 
 ---

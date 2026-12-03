@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { readSection, updateUrl, writeSection } from "@/lib/urlState";
 import type { Track } from "@/lib/api";
 import Activity from "./Activity";
 import Duplicates from "./Duplicates";
@@ -48,9 +49,23 @@ type Props = {
  *  Usuário comum vê só a própria atividade e a própria conta. */
 export default function Settings(p: Props) {
   const visible = SECTIONS.filter((s) => (!s.adminOnly || p.canManage) && (s.id !== "users" || p.isAdmin || p.username));
-  const [picked, setSection] = useState<Section | null>(null);
+  const [picked, setPicked] = useState<Section | null>(() => readSection() as Section | null); // a seção vem da URL
+  const setSection = (id: Section) => {
+    setPicked(id);
+    updateUrl((u) => writeSection(u, id), "push");
+  };
+  useEffect(() => {
+    const onPop = () => setPicked(readSection() as Section | null);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   // a seção escolhida some quando a permissão muda (ex.: troca de conta): volta à primeira disponível
   const section: Section = visible.find((s) => s.id === picked)?.id ?? visible[0].id;
+
+  // ao voltar para a aba, a URL passa a refletir a seção que está na tela
+  useEffect(() => {
+    if (p.active) updateUrl((u) => writeSection(u, section));
+  }, [p.active, section]);
 
   return (
     <div>

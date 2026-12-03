@@ -21,6 +21,7 @@ import ArtistGrid from "./library/ArtistGrid";
 import BulkBar from "./library/BulkBar";
 import TrackList from "./library/TrackList";
 import { control } from "./library/styles";
+import { DEFAULT_LIBRARY, readLibrary, updateUrl, writeLibrary } from "@/lib/urlState";
 
 type View = "tracks" | "artists" | "albums";
 type Filters = {
@@ -53,6 +54,8 @@ type Props = {
   favorites: Set<number> | null;
   /** Aba Favoritas: só as favoritas de quem está logado, sempre na visão de faixas */
   onlyFavorites?: boolean;
+  /** Espelha busca, filtros e ordem na URL (só a biblioteca, quando visível) */
+  syncUrl?: boolean;
   /** muda quando uma favorita é gravada, para recarregar a lista filtrada */
   favoritesVersion: number;
   onToggleFavorite: (trackId: number) => void;
@@ -67,11 +70,15 @@ type Props = {
 
 export default function LibraryBrowser(p: Props) {
   const { dataVersion, scanning, currentId, playing, onNotice } = p;
-  const [view, setView] = useState<View>("tracks");
-  const [query, setQuery] = useState("");
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [trackSort, setTrackSort] = useState<NonNullable<TrackQuery["sort"]>>("artista");
-  const [order, setOrder] = useState<"asc" | "desc">("asc");
+  // a biblioteca parte do que a URL traz; a lista de favoritas começa limpa
+  const [initial] = useState(() => (p.onlyFavorites ? DEFAULT_LIBRARY : readLibrary()));
+  const [view, setView] = useState<View>(initial.view);
+  const [query, setQuery] = useState(initial.query);
+  const [filters, setFilters] = useState<Filters>({
+    artist: initial.artist, album: initial.album, genero: initial.genero, ano: initial.ano, formato: initial.formato,
+  });
+  const [trackSort, setTrackSort] = useState<NonNullable<TrackQuery["sort"]>>(initial.sort);
+  const [order, setOrder] = useState<"asc" | "desc">(initial.order);
   const [artistSort, setArtistSort] = useState<"nome" | "faixas" | "albuns">("nome");
   const [albumSort, setAlbumSort] = useState<"titulo" | "artista" | "ano" | "recentes">("titulo");
   const [stats, setStats] = useState<Stats | null>(null);
@@ -90,6 +97,13 @@ export default function LibraryBrowser(p: Props) {
       .catch(() => {});
     return () => c.abort();
   }, [dataVersion]);
+
+  useEffect(() => {
+    if (!p.syncUrl) return;
+    updateUrl((u) =>
+      writeLibrary(u, { view, query, artist: filters.artist, album: filters.album, genero: filters.genero, ano: filters.ano, formato: filters.formato, sort: trackSort, order }),
+    );
+  }, [p.syncUrl, view, query, filters, trackSort, order]);
 
   const delay = query ? 250 : 0;
   const f = filters;
