@@ -227,7 +227,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `POST` | `/api/scan/licenses` | (admin) Relê só a licença/origem das tags de todas as faixas já indexadas, em background (acompanhe em `/api/scan/status`, `kind: "licenses"`); não troca licença já definida |
 | `POST` | `/api/scan` | Dispara o scan incremental em background (202 + id da tarefa; 409 se já houver um rodando) |. (admin) Também lê copyright/licença/link de origem das tags e guarda em `licenca_arquivo`; só associa uma licença cadastrada se a faixa ainda não tiver uma
 | `GET` | `/api/scan/status` | Progresso do scan: `state`, `total`, `processed`, `added`, `updated`, `unchanged`, `missing`, erros |
-| `GET` | `/api/tracks` | Lista faixas: `q` (título, artista, álbum), `artista_id`, `album_id`, `genero`, `ano`, `formato`, `sort` (`artista`, `titulo`, `album`, `ano`, `duracao`, `adicionada`), `order`, `skip`, `limit`. Total no header `X-Total-Count` |
+| `GET` | `/api/tracks` | Lista faixas: `q` (título, artista, álbum), `artista_id`, `album_id`, `genero`, `ano`, `formato`, `sort` (`artista`, `titulo`, `album`, `ano`, `duracao`, `adicionada`, `tocadas`, `recentes`), `order`, `skip`, `limit`. Total no header `X-Total-Count` |
 | `GET` | `/api/tracks?ids=1,2,3` | Busca faixas por id (até 200 por chamada; ids que não existem mais são ignorados). Usado para restaurar a fila |
 | `GET` | `/api/artists` | Artistas com total de álbuns e faixas (`q`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/albums` | Álbuns com faixas, duração e capa (`q`, `artista_id`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |

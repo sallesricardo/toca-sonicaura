@@ -299,13 +299,20 @@ export default function LibraryBrowser(p: Props) {
               <option value="">Formato</option>
               {stats?.formatos.map((x) => <option key={x.valor} value={x.valor}>{x.valor.toUpperCase()} ({x.total})</option>)}
             </select>
-            <select aria-label="Ordenar por" value={trackSort} onChange={(e) => setTrackSort(e.target.value as typeof trackSort)} className={control}>
+            <select aria-label="Ordenar por" value={trackSort} onChange={(e) => {
+                const next = e.target.value as typeof trackSort;
+                setTrackSort(next);
+                // por uso, o natural é começar pelas mais tocadas / mais recentes
+                if (next === "tocadas" || next === "recentes") setOrder("desc");
+              }} className={control}>
               <option value="artista">Ordem: artista</option>
               <option value="titulo">Ordem: título</option>
               <option value="album">Ordem: álbum</option>
               <option value="ano">Ordem: ano</option>
               <option value="duracao">Ordem: duração</option>
               <option value="adicionada">Ordem: adicionadas</option>
+              <option value="tocadas">Ordem: mais tocadas</option>
+              <option value="recentes">Ordem: tocadas recentemente</option>
             </select>
             <button
               onClick={() => setOrder(order === "asc" ? "desc" : "asc")}

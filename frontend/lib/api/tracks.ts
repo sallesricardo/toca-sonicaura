@@ -36,7 +36,7 @@ export type TrackQuery = {
   formato?: string;
   /** só as favoritas de quem está logado */
   favoritas?: boolean;
-  sort?: "artista" | "titulo" | "album" | "ano" | "duracao" | "adicionada";
+  sort?: "artista" | "titulo" | "album" | "ano" | "duracao" | "adicionada" | "tocadas" | "recentes";
   order?: "asc" | "desc";
   skip?: number;
   limit?: number;

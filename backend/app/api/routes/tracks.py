@@ -1,6 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from sqlalchemy import func
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import client_ip, get_optional_user, require_user_if_protected
@@ -23,7 +23,22 @@ from app.services.tags import TagWriteError
 router = APIRouter(prefix="/tracks", tags=["tracks"])
 
 
-def _order_by(sort: str, order: str):
+def _plays_sort(sort: str, desc: bool, only_user_id: Optional[int]):
+    """Colunas de ordenação por uso: `tocadas` (nº de reproduções) e `recentes` (última reprodução).
+    Quem nunca foi tocada fica sempre no fim da lista, em qualquer sentido."""
+    plays = select(
+        models.TrackPlay.track_id.label("tid"),
+        func.count(models.TrackPlay.id).label("n"),
+        func.max(models.TrackPlay.played_at).label("last"),
+    ).group_by(models.TrackPlay.track_id)
+    if only_user_id is not None:
+        plays = plays.where(models.TrackPlay.user_id == only_user_id)
+    sub = plays.subquery()
+    col = sub.c.n if sort == "tocadas" else sub.c.last
+    return sub, [case((col.is_(None), 1), else_=0), col.desc() if desc else col.asc()]
+
+
+def _order_by(sort: str, order: str, plays_cols=None):
     """Ordenação estável: o critério pedido primeiro, depois o desempate pela ordem natural."""
     desc = order == "desc"
     primary = {
@@ -33,8 +48,9 @@ def _order_by(sort: str, order: str):
         "ano": [models.Track.ano],
         "duracao": [models.Track.duracao_segundos],
         "adicionada": [models.Track.created_at],
+        "tocadas": [], "recentes": [],
     }[sort]
-    cols = [c.desc() if desc else c.asc() for c in primary]
+    cols = plays_cols if sort in ("tocadas", "recentes") else [c.desc() if desc else c.asc() for c in primary]
     if sort != "artista":
         cols += [models.Artist.nome, models.Album.titulo, models.Track.numero_faixa, models.Track.titulo]
     return cols + [models.Track.id]
@@ -55,7 +71,7 @@ def list_tracks(
     ano: Optional[int] = Query(None),
     formato: Optional[str] = Query(None, description="mp3, flac, ..."),
     favoritas: bool = Query(False, description="Só as favoritas de quem está logado"),
-    sort: str = Query("artista", pattern="^(artista|titulo|album|ano|duracao|adicionada)$"),
+    sort: str = Query("artista", pattern="^(artista|titulo|album|ano|duracao|adicionada|tocadas|recentes)$"),
     order: str = Query("asc", pattern="^(asc|desc)$"),
     user: Optional[models.User] = Depends(get_optional_user),
 ):
@@ -97,7 +113,15 @@ def list_tracks(
     if termo:
         # `busca` já guarda título+artista+álbum sem acentos/maiúsculas: é só um LIKE no banco
         query = query.filter(models.Track.busca.contains(termo, autoescape=True))
-    ordered = query.order_by(*_order_by(sort, order))
+    plays_cols = None
+    if sort in ("tocadas", "recentes"):
+        # com login ativo, quem não é admin ordena só pelas próprias reproduções (a mesma regra do diálogo Informações)
+        own = user.id if get_settings().protected and user and not has_permission(user, AUDIT_MANAGE) else None
+        sub, plays_cols = _plays_sort(sort, order == "desc", own)
+        ordered = query.outerjoin(sub, sub.c.tid == models.Track.id)
+    else:
+        ordered = query
+    ordered = ordered.order_by(*_order_by(sort, order, plays_cols))
     response.headers["X-Total-Count"] = str(query.count())
     loaders = (joinedload(models.Track.artista), joinedload(models.Track.album).joinedload(models.Album.artista))
 
