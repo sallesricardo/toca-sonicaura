@@ -261,6 +261,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `PATCH` | `/api/tracks/{id}/license` | (admin) Define `licenca_id`, `url_origem` (link de onde foi baixada, só http/https) e `editavel`. Dados só do catálogo: nada é gravado no arquivo de áudio |
 | `GET` | `/api/licenses` | Lista as licenças (com `em_uso`); qualquer usuário logado |
 | `POST` / `PATCH` / `DELETE` | `/api/licenses[/{id}]` | (admin) Cadastra, edita e exclui licenças (nome, link e texto de exibição); excluir uma licença em uso devolve 409 |
+| `GET` | `/api/credits` | Créditos (título, autor, fonte e licença) das faixas licenciadas, para a aba **Créditos** e o `.txt` de atribuição; qualquer usuário logado |
 
 > **Faixas não editáveis:** com `editavel = false`, `PATCH /api/tracks/{id}/metadata` devolve 403 e a edição em lote lista a faixa em `failed`. O menu de três pontinhos mostra "Editar metadados" desabilitado. A migração cadastra CC0, domínio público e as CC 4.0 (BY, BY-SA, BY-NC, BY-NC-SA, BY-ND, BY-NC-ND) com link e texto de exibição.
 | `POST` | `/api/tracks/bulk-metadata` | Aplica os mesmos metadados (`artista`, `album`, `album_artista`, `genero`, `ano`; `null`/`""` apaga) a até 200 faixas (`ids`). Cada faixa é gravada de forma independente; falhas vêm em `failed`. Recusado durante um scan |

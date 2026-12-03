@@ -22,6 +22,7 @@ import OtherDevices from "./OtherDevices";
 import Playlists from "./Playlists";
 import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
+import Credits from "./Credits";
 import Header, { type Tab } from "./Header";
 import ScanBar from "./ScanBar";
 
@@ -298,6 +299,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
           />
         </div>
         {favorites && tab === "favorites" && <div>{library(true)}</div>}
+        {tab === "credits" && <Credits active version={dataVersion} />}
         <div hidden={tab !== "settings"}>
           <Settings
             active={tab === "settings"}

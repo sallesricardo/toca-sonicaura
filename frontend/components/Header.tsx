@@ -1,6 +1,6 @@
 "use client";
 
-export type Tab = "library" | "playlists" | "favorites" | "settings";
+export type Tab = "library" | "playlists" | "favorites" | "credits" | "settings";
 
 type Props = {
   tab: Tab;
@@ -34,6 +34,7 @@ export default function Header({ tab, onTab, showFavorites, user, onLogin, onLog
             {tabBtn("library", "Biblioteca")}
             {tabBtn("playlists", "Playlists")}
             {showFavorites && tabBtn("favorites", "Favoritas")}
+            {tabBtn("credits", "Créditos")}
           </nav>
           <div className="ml-auto flex items-center gap-2 sm:ml-0">
             <button

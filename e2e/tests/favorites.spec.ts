@@ -49,7 +49,7 @@ test("favoritas: marcar na lista e no player, ver na aba Favoritas, desmarcar e 
 test("cabeçalho: abas Biblioteca, Playlists e Favoritas; engrenagem por último; escanear fica nas Configurações", async ({ page }) => {
   await openAndScan(page);
   const tabs = page.getByRole("navigation", { name: "Seções" }).getByRole("button");
-  await expect(tabs).toHaveText(["Biblioteca", "Playlists", "Favoritas"]);
+  await expect(tabs).toHaveText(["Biblioteca", "Playlists", "Favoritas", "Créditos"]);
   await expect(page.getByRole("banner").getByRole("button", { name: "Escanear biblioteca" })).toHaveCount(0);
   // a engrenagem é o último botão do cabeçalho
   const buttons = page.getByRole("banner").getByRole("button");

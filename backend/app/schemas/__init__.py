@@ -12,3 +12,4 @@ from app.schemas.playlist import PlaylistAddResult, PlaylistAddTracks, PlaylistC
 from app.schemas.license import LicenseBase, LicenseCreate, LicenseRead, LicenseUpdate  # noqa: F401
 from app.schemas.musicbrainz import MusicBrainzCandidate, MusicBrainzCoverRequest, MusicBrainzSearchResult  # noqa: F401
 from app.schemas.lyrics import LyricsRead  # noqa: F401
+from app.schemas.credits import CreditItem, CreditLicense, CreditsRead  # noqa: F401
