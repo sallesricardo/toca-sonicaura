@@ -43,6 +43,7 @@ type Props = {
   canManage: boolean;
   onLicense: (track: Track) => void;
   onMusicBrainz?: (track: Track) => void;
+  onLyrics?: (track: Track) => void;
   onTrash: (track: Track) => void;
   onEnqueue: (tracks: Track[]) => void;
   onPlayNext: (tracks: Track[]) => void;
@@ -395,6 +396,7 @@ export default function LibraryBrowser(p: Props) {
           onInfo={p.onInfo}
           onLicense={p.onLicense}
           onMusicBrainz={p.onMusicBrainz}
+          onLyrics={p.onLyrics}
           onTrash={p.onTrash}
         />
       ) : view === "artists" ? (

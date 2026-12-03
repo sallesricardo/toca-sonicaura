@@ -9,6 +9,7 @@ import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type Track } from "@/lib/api";
 import InfoDialog from "./InfoDialog";
 import LicenseDialog from "./LicenseDialog";
+import LyricsDialog from "./LyricsDialog";
 import MusicBrainzDialog from "./MusicBrainzDialog";
 import Settings from "./Settings";
 import AddToPlaylistDialog from "./AddToPlaylistDialog";
@@ -48,6 +49,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   const [infoFor, setInfoFor] = useState<Track | null>(null);
   const [licenseFor, setLicenseFor] = useState<Track | null>(null);
   const [mbFor, setMbFor] = useState<Track | null>(null);
+  const [lyricsFor, setLyricsFor] = useState<Track | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
   const [plVersion, setPlVersion] = useState(0);
@@ -230,6 +232,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     canManage={me?.role === "admin" || !health.authRequired}
     onLicense={setLicenseFor}
     onMusicBrainz={health.musicbrainzEnabled ? setMbFor : undefined}
+    onLyrics={health.lyricsEnabled ? setLyricsFor : undefined}
     onTrash={trashTrack}
     onEnqueue={pq.enqueue}
     onPlayNext={pq.playNext}
@@ -317,6 +320,14 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
 
       {licenseFor && (
         <LicenseDialog key={licenseFor.id} track={licenseFor} onClose={() => setLicenseFor(null)} onSaved={() => { setLicenseFor(null); bump(); }} />
+      )}
+      {lyricsFor && (
+        <LyricsDialog
+          key={lyricsFor.id}
+          track={lyricsFor}
+          canManage={me?.role === "admin" || !health.authRequired}
+          onClose={() => setLyricsFor(null)}
+        />
       )}
       {mbFor && (
         <MusicBrainzDialog

@@ -201,3 +201,59 @@ def test_identify_maps_api_error_and_missing_duration(monkeypatch):
     assert r.status_code == 503 and "ACOUSTID_API_KEY" in r.json()["detail"]
     with pytest.raises(musicbrainz.Invalid):
         musicbrainz.identify_by_fingerprint("AQADx", 0, None)
+
+
+# --- Letras (LRCLIB) ---------------------------------------------------------------------------------
+
+LRC = {"id": 7, "trackName": "Informada", "duration": 1, "instrumental": False,
+       "plainLyrics": "Primeira linha\nSegunda linha", "syncedLyrics": "[00:01.00] Primeira linha\n[00:03.50] Segunda linha"}
+
+
+@pytest.fixture
+def lyrics_on(monkeypatch):
+    from app.services import lrclib
+
+    monkeypatch.setattr(get_settings(), "LRCLIB_ENABLED", True)
+    return lrclib
+
+
+def test_lyrics_disabled_stored_and_removed(monkeypatch):
+    from app.services import lrclib
+
+    tid = _track("/nao/importa5.mp3")
+    assert client.get(f"/api/tracks/{tid}/lyrics").json() == {
+        "disponivel": False, "plain": None, "synced": None, "instrumental": False, "fonte": None, "atualizado_em": None}
+    assert client.post(f"/api/tracks/{tid}/lyrics/fetch").status_code == 503  # desligado
+    assert client.get("/api/health").json()["lyrics_enabled"] is False
+
+    monkeypatch.setattr(get_settings(), "LRCLIB_ENABLED", True)
+    seen = []
+    monkeypatch.setattr(lrclib, "get_json", lambda url, data=None: seen.append(url) or LRC)
+    assert client.get("/api/health").json()["lyrics_enabled"] is True
+    r = client.post(f"/api/tracks/{tid}/lyrics/fetch")
+    assert r.status_code == 200 and r.json()["plain"].startswith("Primeira") and "[00:03.50]" in r.json()["synced"]
+    assert "/get?" in seen[0] and "track_name=Informada" in seen[0] and "artist_name=Banda+Info" in seen[0] and "duration=1" in seen[0]
+    assert client.get(f"/api/tracks/{tid}/lyrics").json()["disponivel"] is True  # ficou guardada
+    assert client.delete(f"/api/tracks/{tid}/lyrics").status_code == 204
+    assert client.get(f"/api/tracks/{tid}/lyrics").json()["disponivel"] is False
+    assert client.get("/api/tracks/999999/lyrics").status_code == 404
+
+
+def test_lyrics_falls_back_to_search_checks_duration_and_reports_missing(lyrics_on, monkeypatch):
+    def fake(url, data=None):
+        if "/get?" in url:
+            raise musicbrainz.NotFound("x")
+        return [
+            {"duration": 300, "plainLyrics": "outra gravação (longa)"},
+            {"duration": 2, "plainLyrics": "", "syncedLyrics": ""},  # vazia: ignorada
+            {"duration": 2, "instrumental": True},
+        ]
+
+    monkeypatch.setattr(lyrics_on, "get_json", fake)
+    found = lyrics_on.find_lyrics("Informada", "Banda Info", None, 1.0)
+    assert found == {"plain": None, "synced": None, "instrumental": True}
+
+    monkeypatch.setattr(lyrics_on, "get_json", lambda url, data=None: [])
+    assert lyrics_on.find_lyrics("Informada", "Banda Info", None, 1.0) is None
+    tid = _track("/nao/importa6.mp3")
+    assert client.post(f"/api/tracks/{tid}/lyrics/fetch").status_code == 404

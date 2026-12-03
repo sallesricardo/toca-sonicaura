@@ -11,3 +11,4 @@ from app.schemas.now_playing import NowPlayingBeat, NowPlayingRead, NowPlayingTr
 from app.schemas.playlist import PlaylistAddResult, PlaylistAddTracks, PlaylistCreate, PlaylistDetail, PlaylistItem, PlaylistOrder, PlaylistSummary, PlaylistUpdate  # noqa: F401
 from app.schemas.license import LicenseBase, LicenseCreate, LicenseRead, LicenseUpdate  # noqa: F401
 from app.schemas.musicbrainz import MusicBrainzCandidate, MusicBrainzCoverRequest, MusicBrainzSearchResult  # noqa: F401
+from app.schemas.lyrics import LyricsRead  # noqa: F401

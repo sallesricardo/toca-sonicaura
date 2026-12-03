@@ -10,3 +10,4 @@ export * from "./audit";
 export * from "./trash";
 export * from "./organize";
 export * from "./musicbrainz";
+export * from "./lyrics";

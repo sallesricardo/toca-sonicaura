@@ -30,6 +30,8 @@ export const backendEnv: Record<string, string> = {
   MUSICBRAINZ_ENABLED: "true",
   MUSICBRAINZ_CONTACT: "e2e@example.org",
   MUSICBRAINZ_URL: `http://127.0.0.1:${MB_STUB_PORT}/ws/2`,
+  LRCLIB_ENABLED: "true",
+  LRCLIB_URL: `http://127.0.0.1:${MB_STUB_PORT}/lrclib`,
   COVERART_URL: `http://127.0.0.1:${MB_STUB_PORT}/cover`,
 };
 export const workDir = work;

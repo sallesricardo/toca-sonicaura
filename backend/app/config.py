@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     # chave de aplicação gratuita (https://acoustid.org/new-application). Envia a impressão sonora da faixa.
     ACOUSTID_API_KEY: str = ""
     ACOUSTID_URL: str = "https://api.acoustid.org/v2/lookup"
+    # Letras pelo LRCLIB (serviço aberto, sem chave). Ao ligar, título, artista, álbum e duração da faixa
+    # são enviados ao LRCLIB quando alguém pede a letra. Usa o mesmo contato do MusicBrainz no User-Agent.
+    LRCLIB_ENABLED: bool = False
+    LRCLIB_URL: str = "https://lrclib.net/api"
     MUSICBRAINZ_URL: str = "https://musicbrainz.org/ws/2"
     COVERART_URL: str = "https://coverartarchive.org"
     # Permite o scan de pastas fora de MUSIC_DIR (via `music_dir` na API). Desligado por segurança.

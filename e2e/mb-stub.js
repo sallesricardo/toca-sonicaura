@@ -24,6 +24,10 @@ http
       res.setHeader("Content-Type", "image/png");
       return res.end(PNG);
     }
+    if (req.url.startsWith("/lrclib/get")) {
+      res.setHeader("Content-Type", "application/json");
+      return res.end(JSON.stringify({ id: 1, instrumental: false, plainLyrics: "Verso de teste\nSegundo verso", syncedLyrics: "[00:01.00] Verso de teste\n[00:03.00] Segundo verso" }));
+    }
     res.statusCode = 404;
     res.end();
   })

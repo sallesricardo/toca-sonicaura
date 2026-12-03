@@ -290,6 +290,19 @@ class TrackPlay(Base):
     played_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
 
 
+class TrackLyrics(Base):
+    """Letra guardada de uma faixa (buscada no LRCLIB sob demanda). Uma por faixa."""
+
+    __tablename__ = "track_lyrics"
+
+    track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id", ondelete="CASCADE"), primary_key=True)
+    plain: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    synced: Mapped[Optional[str]] = mapped_column(Text, nullable=True)  # formato .lrc ("[mm:ss.xx] linha")
+    instrumental: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    source: Mapped[str] = mapped_column(String(20), default="lrclib", nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
 class Favorite(Base):
     """Faixa favorita de um usuário (cada pessoa tem as suas)."""
 
