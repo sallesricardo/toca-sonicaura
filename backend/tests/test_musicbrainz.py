@@ -126,3 +126,78 @@ def test_http_errors_become_friendly_503_or_404(monkeypatch):
     monkeypatch.setattr(musicbrainz.urllib.request, "urlopen", offline)
     with pytest.raises(musicbrainz.Unavailable):
         musicbrainz._http_get("https://x.example/", "application/json", 100)
+
+
+# --- AcoustID ----------------------------------------------------------------------------------------
+
+ACOUSTID = {
+    "status": "ok",
+    "results": [
+        {"id": "a1", "score": 0.97, "recordings": [{
+            "id": "rec-9", "title": "Informada", "duration": 215,
+            "artists": [{"name": "Banda Info", "joinphrase": ""}],
+            "releasegroups": [{"title": "Disco Info", "releases": [
+                {"id": REL, "title": "Disco Info", "date": {"year": 2001}, "mediums": [{"position": 1, "tracks": [{"position": 3}]}]},
+            ]}],
+        }]},
+        {"id": "a2", "score": 0.61, "recordings": [
+            {"id": "rec-9", "title": "Informada", "releasegroups": []},  # repetida com nota menor: some
+            {"id": "rec-8", "title": "Outra", "artists": [{"name": "X"}], "releasegroups": []},
+        ]},
+    ],
+}
+
+
+def test_parse_acoustid_orders_by_score_and_dedupes():
+    c = musicbrainz.parse_acoustid(ACOUSTID, "Disco Info")
+    assert [(x["recording_id"], x["score"]) for x in c] == [("rec-9", 97), ("rec-8", 61)]
+    assert (c[0]["release_id"], c[0]["ano"], c[0]["numero_faixa"], c[0]["artista"], c[0]["genero"]) == (REL, 2001, 3, "Banda Info", None)
+    assert musicbrainz.parse_acoustid({"results": []}, None) == [] and musicbrainz.parse_acoustid(None, None) == []
+
+
+def test_identify_route_computes_and_stores_the_fingerprint_once(monkeypatch):
+    from app.services import fingerprint
+
+    cfg = get_settings()
+    tid = _track("/nao/importa3.mp3")
+    # sem chave: desligado (e o health não oferece)
+    assert client.get(f"/api/musicbrainz/tracks/{tid}/acoustid").status_code == 503
+    assert client.get("/api/health").json()["acoustid_enabled"] is False
+
+    monkeypatch.setattr(cfg, "ACOUSTID_API_KEY", "chave-teste")
+    monkeypatch.setattr(fingerprint, "is_available", lambda: False)
+    assert client.get(f"/api/musicbrainz/tracks/{tid}/acoustid").status_code == 503  # sem fpcalc
+
+    calls, sent = [], []
+    monkeypatch.setattr(fingerprint, "is_available", lambda: True)
+    monkeypatch.setattr(fingerprint, "compute_fingerprint", lambda path: calls.append(path) or "AQADtFAKE")
+    monkeypatch.setattr(musicbrainz, "_get_json", lambda url, data=None: sent.append((url, data)) or ACOUSTID)
+    assert client.get("/api/health").json()["acoustid_enabled"] is True
+    body = client.get(f"/api/musicbrainz/tracks/{tid}/acoustid").json()
+    assert [c["recording_id"] for c in body["candidatos"]] == ["rec-9", "rec-8"]
+    url, data = sent[0]
+    assert url == cfg.ACOUSTID_URL and b"client=chave-teste" in data and b"fingerprint=AQADtFAKE" in data and b"duration=1" in data
+
+    db = SessionLocal()
+    try:
+        assert db.get(models.Track, tid).fingerprint == "AQADtFAKE"
+    finally:
+        db.close()
+    musicbrainz._cache.clear()
+    client.get(f"/api/musicbrainz/tracks/{tid}/acoustid")
+    assert len(calls) == 1  # a segunda vez usa a impressão já guardada
+
+
+def test_identify_maps_api_error_and_missing_duration(monkeypatch):
+    from app.services import fingerprint
+
+    cfg = get_settings()
+    monkeypatch.setattr(cfg, "ACOUSTID_API_KEY", "chave-teste")
+    monkeypatch.setattr(fingerprint, "is_available", lambda: True)
+    monkeypatch.setattr(fingerprint, "compute_fingerprint", lambda path: "AQADx")
+    tid = _track("/nao/importa4.mp3")
+    monkeypatch.setattr(musicbrainz, "_get_json", lambda url, data=None: {"status": "error", "error": {"code": 4}})
+    r = client.get(f"/api/musicbrainz/tracks/{tid}/acoustid")
+    assert r.status_code == 503 and "ACOUSTID_API_KEY" in r.json()["detail"]
+    with pytest.raises(musicbrainz.Invalid):
+        musicbrainz.identify_by_fingerprint("AQADx", 0, None)

@@ -37,4 +37,5 @@ class HealthRead(BaseModel):
     auth_required: bool = False
     login_required: bool = False  # a tela de login vem antes de tudo
     registration_open: bool = True
+    acoustid_enabled: bool = False  # identificação pelo som (precisa do MusicBrainz, da chave e do fpcalc)
     musicbrainz_enabled: bool = False  # o app oferece "Buscar no MusicBrainz" (só admin vê)

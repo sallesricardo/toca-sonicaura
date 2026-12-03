@@ -29,3 +29,10 @@ export async function applyMusicBrainzCover(trackId: number, releaseId: string):
   });
   if (!res.ok) throw new Error(await errorMessage(res, "Falha na consulta ao MusicBrainz"));
 }
+
+/** Identifica a faixa pelo som (AcoustID): serve para arquivos sem tags. Só sugere; nada é gravado. */
+export async function identifyByAcoustId(trackId: number, signal?: AbortSignal): Promise<MusicBrainzCandidate[]> {
+  const res = await apiFetch(`/api/musicbrainz/tracks/${trackId}/acoustid`, { signal, cache: "no-store" });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha na identificação pelo som"));
+  return (await res.json()).candidatos;
+}

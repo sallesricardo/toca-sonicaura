@@ -1,6 +1,6 @@
 import { apiFetch, errorMessage } from "./client";
 
-export type Health = { status: string; auth_required: boolean; login_required: boolean; registration_open: boolean; musicbrainz_enabled?: boolean };
+export type Health = { status: string; auth_required: boolean; login_required: boolean; registration_open: boolean; musicbrainz_enabled?: boolean; acoustid_enabled?: boolean };
 
 export async function fetchHealth(signal?: AbortSignal): Promise<Health> {
   const res = await apiFetch(`/api/health`, { signal, cache: "no-store" });

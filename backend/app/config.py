@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # app se identifique: informe um e-mail ou site de contato em MUSICBRAINZ_CONTACT.
     MUSICBRAINZ_ENABLED: bool = False
     MUSICBRAINZ_CONTACT: str = ""
+    # Identificação pelo som (AcoustID): precisa do MusicBrainz ligado, de libchromaprint/fpcalc e de uma
+    # chave de aplicação gratuita (https://acoustid.org/new-application). Envia a impressão sonora da faixa.
+    ACOUSTID_API_KEY: str = ""
+    ACOUSTID_URL: str = "https://api.acoustid.org/v2/lookup"
     MUSICBRAINZ_URL: str = "https://musicbrainz.org/ws/2"
     COVERART_URL: str = "https://coverartarchive.org"
     # Permite o scan de pastas fora de MUSIC_DIR (via `music_dir` na API). Desligado por segurança.

@@ -322,6 +322,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         <MusicBrainzDialog
           key={mbFor.id}
           track={mbFor}
+          acoustid={health.acoustidEnabled}
           onClose={() => setMbFor(null)}
           onChanged={(t) => {
             if (t) updateQueued(t);

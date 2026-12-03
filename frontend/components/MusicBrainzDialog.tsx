@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   applyMusicBrainzCover,
   formatTime,
+  identifyByAcoustId,
   searchMusicBrainz,
   updateMetadata,
   type MetadataPayload,
@@ -44,10 +45,13 @@ function differences(t: Track, c: MusicBrainzCandidate): FieldKey[] {
 /** Sugestões do MusicBrainz para uma faixa: o admin escolhe o candidato e quais campos aplicar. */
 export default function MusicBrainzDialog({
   track,
+  acoustid,
   onClose,
   onChanged,
 }: {
   track: Track;
+  /** Oferece "Identificar pelo som" (AcoustID) */
+  acoustid: boolean;
   onClose: () => void;
   /** Chamado depois de gravar tags (com a faixa atualizada) ou de trocar a capa (sem argumento) */
   onChanged: (track?: Track) => void;
@@ -60,6 +64,7 @@ export default function MusicBrainzDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [bySound, setBySound] = useState(false);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -80,6 +85,25 @@ export default function MusicBrainzDialog({
     setChosen(new Set(differences(t, list[i])));
     setNotice(null);
     setError(null);
+  }
+
+  async function identify() {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const list = await identifyByAcoustId(cur.id);
+      setBySound(true);
+      setCandidates(list);
+      setPicked(null);
+      setChosen(new Set());
+      if (list.length) pick(0, list, cur);
+      else setNotice("O AcoustID não reconheceu essa gravação.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Falha na identificação.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const candidate = candidates && picked != null ? candidates[picked] : null;
@@ -144,7 +168,10 @@ export default function MusicBrainzDialog({
           {cur.titulo} · {cur.artista_nome ?? "Artista Desconhecido"} · {cur.album_titulo ?? "Álbum Desconhecido"}
           {cur.duracao_segundos ? ` · ${formatTime(cur.duracao_segundos)}` : ""}
         </p>
-        <p className="mb-4 text-xs text-zinc-500">São sugestões da base aberta MusicBrainz: nada é gravado sem você escolher.</p>
+        <p className="mb-4 text-xs text-zinc-500">
+          {bySound ? "Resultado da identificação pelo som (AcoustID)." : "Busca por título, artista e álbum."} São sugestões da base aberta
+          MusicBrainz: nada é gravado sem você escolher.
+        </p>
 
         {candidates === null && !error && <p className="text-sm text-zinc-400">Buscando…</p>}
         {candidates?.length === 0 && !error && <p className="text-sm text-zinc-400">Nenhum resultado para essa faixa.</p>}
@@ -204,6 +231,11 @@ export default function MusicBrainzDialog({
 
         <div className="flex flex-wrap justify-end gap-2">
           <button onClick={onClose} className={`${btn} border border-white/15 hover:bg-white/10`}>Fechar</button>
+          {acoustid && (
+            <button onClick={identify} disabled={busy} className={`${btn} border border-white/15 hover:bg-white/10`}>
+              Identificar pelo som
+            </button>
+          )}
           {candidate?.release_id && cur.album_id != null && (
             <button onClick={applyCover} disabled={busy} className={`${btn} border border-white/15 hover:bg-white/10`}>
               Usar a capa deste lançamento

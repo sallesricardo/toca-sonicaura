@@ -12,11 +12,13 @@ export type HealthState = {
   registrationOpen: boolean;
   /** o backend oferece a busca de metadados no MusicBrainz */
   musicbrainzEnabled: boolean;
+  /** identificação pelo som (AcoustID) disponível */
+  acoustidEnabled: boolean;
 };
 
 /** Verifica o backend periodicamente (mais rápido enquanto está fora do ar). */
 export function useHealth(): HealthState {
-  const [state, setState] = useState<HealthState>({ online: null, authRequired: false, loginRequired: false, registrationOpen: true, musicbrainzEnabled: false });
+  const [state, setState] = useState<HealthState>({ online: null, authRequired: false, loginRequired: false, registrationOpen: true, musicbrainzEnabled: false, acoustidEnabled: false });
 
   useEffect(() => {
     let alive = true;
@@ -26,7 +28,7 @@ export function useHealth(): HealthState {
       try {
         const h = await fetchHealth();
         ok = true;
-        if (alive) setState({ online: true, authRequired: h.auth_required, loginRequired: h.login_required, registrationOpen: h.registration_open, musicbrainzEnabled: !!h.musicbrainz_enabled });
+        if (alive) setState({ online: true, authRequired: h.auth_required, loginRequired: h.login_required, registrationOpen: h.registration_open, musicbrainzEnabled: !!h.musicbrainz_enabled, acoustidEnabled: !!h.acoustid_enabled });
       } catch {
         if (alive) setState((s) => ({ ...s, online: false }));
       }
