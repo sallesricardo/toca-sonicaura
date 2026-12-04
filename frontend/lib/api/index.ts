@@ -12,3 +12,4 @@ export * from "./organize";
 export * from "./musicbrainz";
 export * from "./lyrics";
 export * from "./queue";
+export * from "./stats";

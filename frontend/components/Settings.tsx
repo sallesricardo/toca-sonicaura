@@ -8,10 +8,11 @@ import Duplicates from "./Duplicates";
 import Licenses from "./Licenses";
 import MyAccount from "./MyAccount";
 import Organize from "./Organize";
+import Stats from "./Stats";
 import TrashView from "./Trash";
 import Users from "./Users";
 
-type Section = "scan" | "trash" | "organize" | "duplicates" | "licenses" | "activity" | "users";
+type Section = "scan" | "trash" | "organize" | "duplicates" | "licenses" | "stats" | "activity" | "users";
 
 const SECTIONS: { id: Section; label: string; hint: string; adminOnly: boolean }[] = [
   { id: "scan", label: "Escanear", hint: "Indexar a pasta de músicas", adminOnly: true },
@@ -19,6 +20,7 @@ const SECTIONS: { id: Section; label: string; hint: string; adminOnly: boolean }
   { id: "organize", label: "Organizar", hint: "Mover arquivos conforme o modelo de pastas", adminOnly: true },
   { id: "duplicates", label: "Duplicatas", hint: "Encontrar e resolver faixas repetidas", adminOnly: true },
   { id: "licenses", label: "Licenças", hint: "Licenças das faixas e o texto que deve ser exibido", adminOnly: true },
+  { id: "stats", label: "Estatísticas", hint: "Arquivos, espaço, registros do banco e uso", adminOnly: true },
   { id: "activity", label: "Atividade", hint: "Logins, scans, edições e músicas tocadas", adminOnly: false },
   { id: "users", label: "Usuários", hint: "Contas e permissões", adminOnly: false },
 ];
@@ -134,6 +136,9 @@ export default function Settings(p: Props) {
           </div>
           <div hidden={section !== "licenses"}>
             <Licenses active={p.active && section === "licenses"} onNotice={p.onNotice} />
+          </div>
+          <div hidden={section !== "stats"}>
+            <Stats active={p.active && section === "stats"} version={p.dataVersion} />
           </div>
         </>
       )}

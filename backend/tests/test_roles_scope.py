@@ -19,7 +19,7 @@ def login_required(monkeypatch):
 LIBRARY_ROUTES = [
     ("GET", "/api/trash"), ("POST", "/api/trash/1/restore"), ("DELETE", "/api/trash/1"),
     ("POST", "/api/organize"), ("GET", "/api/duplicates"), ("POST", "/api/duplicates/detect"),
-    ("POST", "/api/duplicates/1/resolve"), ("POST", "/api/scan"), ("GET", "/api/musicbrainz/tracks/1"), ("GET", "/api/musicbrainz/tracks/1/acoustid"), ("POST", "/api/musicbrainz/tracks/1/cover"), ("POST", "/api/scan/licenses"), ("DELETE", "/api/tracks/1/lyrics"), ("PATCH", "/api/tracks/1/license"), ("POST", "/api/tracks/bulk-license"),
+    ("POST", "/api/duplicates/1/resolve"), ("POST", "/api/scan"), ("GET", "/api/musicbrainz/tracks/1"), ("GET", "/api/musicbrainz/tracks/1/acoustid"), ("POST", "/api/musicbrainz/tracks/1/cover"), ("POST", "/api/scan/licenses"), ("DELETE", "/api/tracks/1/lyrics"), ("PATCH", "/api/tracks/1/license"), ("POST", "/api/tracks/bulk-license"), ("GET", "/api/admin/stats"),
 ]
 
 

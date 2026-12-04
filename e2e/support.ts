@@ -85,7 +85,7 @@ export async function signUpViaScreen(page: Page, username = TEST_USER, password
 }
 
 /** Abre as Configurações (engrenagem) e escolhe a seção. */
-export async function openSettings(page: Page, section: "Escanear" | "Lixeira" | "Organizar" | "Duplicatas" | "Licenças" | "Atividade" | "Usuários"): Promise<void> {
+export async function openSettings(page: Page, section: "Escanear" | "Lixeira" | "Organizar" | "Duplicatas" | "Licenças" | "Estatísticas" | "Atividade" | "Usuários"): Promise<void> {
   await page.getByRole("button", { name: "Configurações", exact: true }).click();
   await page.getByRole("navigation", { name: "Seções de configurações" }).getByRole("button", { name: section }).click();
 }

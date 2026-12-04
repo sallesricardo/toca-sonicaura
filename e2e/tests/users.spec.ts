@@ -67,7 +67,7 @@ test("usuário comum: só a própria conta e a própria atividade", async ({ pag
   await page.goto("/");
   await signUpViaScreen(page, "chefe");
   await openSettings(page, "Duplicatas"); // admin tem as seções de biblioteca
-  for (const name of ["Lixeira", "Organizar", "Atividade", "Usuários"]) {
+  for (const name of ["Lixeira", "Organizar", "Estatísticas", "Atividade", "Usuários"]) {
     await expect(page.getByRole("navigation", { name: "Seções de configurações" }).getByRole("button", { name })).toBeVisible();
   }
   await openSettings(page, "Usuários");

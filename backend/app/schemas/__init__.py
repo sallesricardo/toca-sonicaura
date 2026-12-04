@@ -14,3 +14,6 @@ from app.schemas.musicbrainz import MusicBrainzCandidate, MusicBrainzCoverReques
 from app.schemas.lyrics import LyricsRead  # noqa: F401
 from app.schemas.credits import CreditItem, CreditLicense, CreditsRead  # noqa: F401
 from app.schemas.queue import QueueState  # noqa: F401
+from app.schemas.stats import (  # noqa: F401
+    DatabaseStats, FormatStat, LastScan, LibraryStats, NameCount, AdminStats, StorageStats, TableCount, TopPlayed, UsageStats,
+)
