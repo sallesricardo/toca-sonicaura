@@ -5,7 +5,7 @@ import { useScan } from "@/lib/useScan";
 import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
-import { loadQueue, restoreQueue, saveQueue } from "@/lib/queueStorage";
+import { useQueueSync } from "@/lib/useQueueSync";
 import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type Track } from "@/lib/api";
 import InfoDialog from "./InfoDialog";
 import LicenseDialog from "./LicenseDialog";
@@ -22,6 +22,7 @@ import OtherDevices from "./OtherDevices";
 import Playlists from "./Playlists";
 import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
+import QueueView from "./QueueView";
 import Credits from "./Credits";
 import Header, { type Tab } from "./Header";
 import { readTab, resetUrl, updateUrl, writeTab } from "@/lib/urlState";
@@ -67,38 +68,6 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   const [loginOpen, setLoginOpen] = useState(false);
   const notify = useCallback((kind: Notice["kind"], text: string) => setNotice({ kind, text }), []);
 
-  // Fila persistente: restaura ao abrir (sem tocar sozinho) e salva a cada mudança.
-  // `queueReady` evita gravar a fila vazia antes de terminar de restaurar a salva.
-  const [queueReady, setQueueReady] = useState(false);
-  const { restore: restoreQ } = pq;
-  useEffect(() => {
-    const controller = new AbortController();
-    const saved = loadQueue();
-    (saved ? restoreQueue(saved, controller.signal) : Promise.resolve(null))
-      .then((r) => r && restoreQ(r))
-      .catch(() => {}) // backend fora do ar: segue sem fila; a salva continua guardada
-      .finally(() => !controller.signal.aborted && setQueueReady(true));
-    return () => controller.abort();
-  }, [restoreQ]);
-
-  const { queue: q, index: qi, shuffle: qs, repeat: qr } = pq;
-  useEffect(() => {
-    if (queueReady) saveQueue({ queue: q, index: qi, shuffle: qs, repeat: qr }, playerRef.current?.getPosition() ?? 0);
-  }, [queueReady, q, qi, qs, qr]);
-
-  // A posição dentro da faixa muda o tempo todo: grava de poucos em poucos segundos e ao sair
-  useEffect(() => {
-    if (!queueReady) return;
-    const save = () =>
-      saveQueue({ queue: q, index: qi, shuffle: qs, repeat: qr }, playerRef.current?.getPosition() ?? 0);
-    const timer = setInterval(() => playing && save(), 3000);
-    window.addEventListener("pagehide", save);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("pagehide", save);
-    };
-  }, [queueReady, q, qi, qs, qr, playing]);
-
   // Avisos de sucesso somem sozinhos; erros ficam até serem dispensados
   useEffect(() => {
     if (notice?.kind !== "ok") return;
@@ -120,6 +89,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   }, [notify, refreshMe, loginRequired]);
 
   const username = me?.username;
+  useQueueSync(pq, username, playerRef, playing); // fila: no servidor (com login) ou no navegador
   useEffect(() => {
     if (!username) return;
     const c = new AbortController();
@@ -298,6 +268,19 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         <div hidden={tab !== "library"}>
           {library(false)}
         </div>
+        {tab === "queue" && (
+          <QueueView
+            queue={pq.queue}
+            index={pq.index}
+            playing={playing}
+            active
+            onJump={pq.jump}
+            onMove={pq.move}
+            onRemove={(id) => pq.removeIds([id])}
+            onClear={() => pq.clear()}
+            onSave={() => setAddingTracks(pq.queue)}
+          />
+        )}
         <div hidden={tab !== "playlists"}>
           <Playlists
             version={dataVersion + plVersion}

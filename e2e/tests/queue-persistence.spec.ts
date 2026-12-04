@@ -6,7 +6,12 @@ test.beforeEach(async () => {
   await seed();
 });
 
-const KEY = "sonicaura:queue:v1";
+/** A fila salva no servidor para o usuário de teste (a mesma conta da página). */
+async function serverQueue(request: import("@playwright/test").APIRequestContext) {
+  const res = await request.get(`${API}/api/queue`, { headers: await authHeaders() });
+  expect(res.ok()).toBe(true);
+  return res.json();
+}
 
 test("a fila volta pausada, na posição certa, e descarta faixas que saíram da biblioteca", async ({ page, request }) => {
   await openAndScan(page);
@@ -18,13 +23,12 @@ test("a fila volta pausada, na posição certa, e descarta faixas que saíram da
   await page.keyboard.press("r");
   await page.locator("audio").evaluate((a: HTMLAudioElement) => (a.currentTime = 12));
 
-  // o salvamento periódico acontece a cada 3 s enquanto toca
-  await expect
-    .poll(async () => JSON.parse((await page.evaluate((k) => localStorage.getItem(k), KEY)) ?? "{}").position, { timeout: 10_000 })
-    .toBeGreaterThanOrEqual(12);
-  const saved = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), KEY))!);
+  // a fila vai para o servidor (1,5 s depois da última mudança), não para o navegador
+  await expect.poll(async () => (await serverQueue(request)).position, { timeout: 25_000 }).toBeGreaterThanOrEqual(12);
+  const saved = await serverQueue(request);
   expect(saved).toMatchObject({ shuffle: true, repeat: "all" });
   expect(saved.ids).toHaveLength(6);
+  expect(await page.evaluate(() => localStorage.getItem("sonicaura:queue:v1"))).toBeNull();
 
   await page.reload();
   await expect(page.getByRole("button", { name: "Tocar", exact: true })).toBeVisible(); // abre pausada

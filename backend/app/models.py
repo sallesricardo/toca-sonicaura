@@ -10,6 +10,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    JSON,
     UniqueConstraint,
     true,
 )
@@ -301,6 +302,21 @@ class TrackLyrics(Base):
     instrumental: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     source: Mapped[str] = mapped_column(String(20), default="lrclib", nullable=False)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class UserQueue(Base):
+    """Fila de reprodução de um usuário (uma por usuário; a última gravação vence). `items` guarda só
+    os ids das faixas, na ordem; faixas que sumiram depois são descartadas ao restaurar."""
+
+    __tablename__ = "user_queues"
+
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    items: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    current_index: Mapped[int] = mapped_column(Integer, default=-1, nullable=False)
+    position: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)  # segundos já tocados da faixa atual
+    shuffle: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    repeat: Mapped[str] = mapped_column(String(3), default="off", nullable=False)  # off | all | one
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 
 class Favorite(Base):

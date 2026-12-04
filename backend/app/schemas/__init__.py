@@ -13,3 +13,4 @@ from app.schemas.license import LicenseBase, LicenseCreate, LicenseRead, License
 from app.schemas.musicbrainz import MusicBrainzCandidate, MusicBrainzCoverRequest, MusicBrainzSearchResult  # noqa: F401
 from app.schemas.lyrics import LyricsRead  # noqa: F401
 from app.schemas.credits import CreditItem, CreditLicense, CreditsRead  # noqa: F401
+from app.schemas.queue import QueueState  # noqa: F401

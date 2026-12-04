@@ -87,6 +87,22 @@ export function usePlayerQueue() {
     setSt((s) => (i >= 0 && i < s.queue.length ? go(s, { index: i }) : s));
   }, [setSt]);
 
+  /** Move a faixa de `from` para `to` (índices da fila), mantendo a faixa atual tocando. */
+  const move = useCallback((from: number, to: number) => {
+    setSt((s) => {
+      const n = s.queue.length;
+      if (from === to || from < 0 || to < 0 || from >= n || to >= n) return s;
+      const queue = [...s.queue];
+      const [item] = queue.splice(from, 1);
+      queue.splice(to, 0, item);
+      let index = s.index;
+      if (index === from) index = to;
+      else if (from < index && to >= index) index -= 1;
+      else if (from > index && to <= index) index += 1;
+      return { ...s, queue, index };
+    });
+  }, [setSt]);
+
   /** Coloca ao final da fila (ignora o que já está na fila). Se não há fila, só enfileira. */
   const enqueue = useCallback((tracks: Track[]) => {
     setSt((s) => {
@@ -181,6 +197,7 @@ export function usePlayerQueue() {
       next,
       prev,
       jump,
+      move,
       enqueue,
       playNext,
       removeIds,
@@ -190,6 +207,6 @@ export function usePlayerQueue() {
       toggleShuffle,
       cycleRepeat,
     }),
-    [st, current, hasPrev, hasNext, play, next, prev, jump, enqueue, playNext, removeIds, clear, update, restore, toggleShuffle, cycleRepeat],
+    [st, current, hasPrev, hasNext, play, next, prev, jump, move, enqueue, playNext, removeIds, clear, update, restore, toggleShuffle, cycleRepeat],
   );
 }

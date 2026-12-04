@@ -16,28 +16,39 @@ export type SavedQueue = {
   position: number;
 };
 
-export function saveQueue(q: { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode }, position: number) {
+type QueueLike = { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode };
+
+/** A fila no formato guardado (até MAX_IDS ids ao redor da faixa atual); null se estiver vazia. */
+export function toSaved(q: QueueLike, position: number): SavedQueue | null {
+  if (q.queue.length === 0) return null;
+  // Filas enormes: guarda uma janela ao redor da faixa atual
+  let from = 0;
+  if (q.queue.length > MAX_IDS) from = Math.min(Math.max(0, q.index - 100), q.queue.length - MAX_IDS);
+  const ids = q.queue.slice(from, from + MAX_IDS).map((t) => t.id);
+  return {
+    v: 1,
+    ids,
+    index: q.index >= from && q.index < from + ids.length ? q.index - from : -1,
+    shuffle: q.shuffle,
+    repeat: q.repeat,
+    position: Math.max(0, Math.floor(position)),
+  };
+}
+
+export function saveQueue(q: QueueLike, position: number) {
   try {
-    if (q.queue.length === 0) {
-      localStorage.removeItem(KEY);
-      return;
-    }
-    // Filas enormes: guarda uma janela ao redor da faixa atual
-    let from = 0;
-    if (q.queue.length > MAX_IDS) from = Math.min(Math.max(0, q.index - 100), q.queue.length - MAX_IDS);
-    const ids = q.queue.slice(from, from + MAX_IDS).map((t) => t.id);
-    const data: SavedQueue = {
-      v: 1,
-      ids,
-      index: q.index >= from && q.index < from + ids.length ? q.index - from : -1,
-      shuffle: q.shuffle,
-      repeat: q.repeat,
-      position: Math.max(0, Math.floor(position)),
-    };
-    localStorage.setItem(KEY, JSON.stringify(data));
+    const data = toSaved(q, position);
+    if (!data) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, JSON.stringify(data));
   } catch {
     /* localStorage indisponível ou cheio: a fila só não persiste */
   }
+}
+
+export function clearLocalQueue() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {}
 }
 
 export function loadQueue(): SavedQueue | null {

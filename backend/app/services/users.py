@@ -116,5 +116,6 @@ def delete_user(db: Session, user: models.User, admin: models.User) -> None:
         raise Conflict(LAST_ADMIN)
     db.query(models.Favorite).filter(models.Favorite.user_id == user.id).delete()
     db.query(models.TrackPlay).filter(models.TrackPlay.user_id == user.id).delete()
+    db.query(models.UserQueue).filter(models.UserQueue.user_id == user.id).delete()
     db.delete(user)
     db.commit()
