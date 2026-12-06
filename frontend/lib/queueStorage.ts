@@ -1,4 +1,4 @@
-import { fetchTracks, type Track } from "./api";
+import { fetchTracks, type QueueSource, type Track } from "./api";
 import type { RepeatMode } from "./usePlayerQueue";
 
 const KEY = "sonicaura:queue:v1";
@@ -14,9 +14,11 @@ export type SavedQueue = {
   repeat: RepeatMode;
   /** Segundos já tocados da faixa atual */
   position: number;
+  /** Origem do modo aleatório (filtros da lista); null = só a própria fila */
+  source?: QueueSource | null;
 };
 
-type QueueLike = { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode };
+type QueueLike = { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode; source?: QueueSource | null };
 
 /** A fila no formato guardado (até MAX_IDS ids ao redor da faixa atual); null se estiver vazia. */
 export function toSaved(q: QueueLike, position: number): SavedQueue | null {
@@ -32,6 +34,7 @@ export function toSaved(q: QueueLike, position: number): SavedQueue | null {
     shuffle: q.shuffle,
     repeat: q.repeat,
     position: Math.max(0, Math.floor(position)),
+    source: q.source ?? null,
   };
 }
 
@@ -64,6 +67,7 @@ export function loadQueue(): SavedQueue | null {
       shuffle: !!d.shuffle,
       repeat: d.repeat === "all" || d.repeat === "one" ? d.repeat : "off",
       position: typeof d.position === "number" && d.position > 0 ? d.position : 0,
+      source: d.source && typeof d.source === "object" ? d.source : null,
     };
   } catch {
     return null;
@@ -76,6 +80,7 @@ export type RestoredQueue = {
   shuffle: boolean;
   repeat: RepeatMode;
   position: number;
+  source: QueueSource | null;
 };
 
 /** Recarrega as faixas salvas do backend, na ordem original, descartando as que sumiram
@@ -98,5 +103,5 @@ export async function restoreQueue(saved: SavedQueue, signal?: AbortSignal): Pro
     index = next ? queue.findIndex((t) => t.id === next.id) : queue.length - 1;
     position = 0;
   }
-  return { queue, index, shuffle: saved.shuffle, repeat: saved.repeat, position };
+  return { queue, index, shuffle: saved.shuffle, repeat: saved.repeat, position, source: saved.source ?? null };
 }

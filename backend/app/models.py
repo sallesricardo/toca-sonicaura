@@ -316,6 +316,8 @@ class UserQueue(Base):
     position: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)  # segundos já tocados da faixa atual
     shuffle: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     repeat: Mapped[str] = mapped_column(String(3), default="off", nullable=False)  # off | all | one
+    # de onde o modo aleatório sorteia (filtros da lista que originou a fila); nulo = só a própria fila
+    source: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
 

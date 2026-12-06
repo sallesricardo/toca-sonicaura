@@ -19,14 +19,14 @@ type Queue = ReturnType<typeof usePlayerQueue>;
 export function useQueueSync(pq: Queue, username: string | undefined, playerRef: RefObject<{ getPosition: () => number } | null>, playing: boolean) {
   const key = username ?? "";
   const server = !!username;
-  const { queue: q, index: qi, shuffle: qs, repeat: qr, restore } = pq;
+  const { queue: q, index: qi, shuffle: qs, repeat: qr, source: qsrc, restore } = pq;
   const [readyKey, setReadyKey] = useState<string | null>(null);
   const ready = readyKey === key;
 
-  const latest = useRef({ queue: q, index: qi, shuffle: qs, repeat: qr });
+  const latest = useRef({ queue: q, index: qi, shuffle: qs, repeat: qr, source: qsrc });
   const length = useRef(0);
   useEffect(() => {
-    latest.current = { queue: q, index: qi, shuffle: qs, repeat: qr };
+    latest.current = { queue: q, index: qi, shuffle: qs, repeat: qr, source: qsrc };
     length.current = q.length;
   });
 
@@ -66,7 +66,7 @@ export function useQueueSync(pq: Queue, username: string | undefined, playerRef:
     if (!ready) return;
     const t = setTimeout(() => persist(), server ? 1500 : 0);
     return () => clearTimeout(t);
-  }, [ready, q, qi, qs, qr, server, persist]);
+  }, [ready, q, qi, qs, qr, qsrc, server, persist]);
 
   // a posição dentro da faixa muda o tempo todo: grava de tempos em tempos e ao sair
   useEffect(() => {

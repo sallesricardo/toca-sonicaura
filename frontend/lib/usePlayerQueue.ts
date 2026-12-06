@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
-import type { Track } from "./api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { fetchRandomTracks, type QueueSource, type Track } from "./api";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -15,9 +15,34 @@ type State = {
   startAt: number;
   shuffle: boolean;
   repeat: RepeatMode;
+  /** Filtros da lista de onde a fila saiu; o aleatório sorteia entre as faixas que passam por eles */
+  source: QueueSource | null;
 };
 
-const INITIAL: State = { queue: [], index: -1, nonce: 0, autoplay: true, startAt: 0, shuffle: false, repeat: "off" };
+const INITIAL: State = { queue: [], index: -1, nonce: 0, autoplay: true, startAt: 0, shuffle: false, repeat: "off", source: null };
+
+/** No aleatório, a fila é a ordem real de reprodução: mantém ~100 a seguir e as últimas 50 já tocadas. */
+const TARGET_AHEAD = 100;
+const REFILL_BELOW = 30;
+const KEEP_BEHIND = 50;
+const MAX_EXCLUDE = 1500; // limite do backend
+
+/** Embaralha uma cópia (Fisher–Yates). */
+function shuffled<T>(items: T[]): T[] {
+  const a = [...items];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+/** Fila embaralhada com a faixa atual no topo (sem faixa atual, só embaralha). */
+function shuffleAll(queue: Track[], index: number): { queue: Track[]; index: number } {
+  const cur = index >= 0 ? queue[index] : null;
+  if (!cur) return { queue: shuffled(queue), index: -1 };
+  return { queue: [cur, ...shuffled(queue.filter((t) => t.id !== cur.id))], index: 0 };
+}
 
 /** Toda troca de faixa pedida pelo usuário/fim da faixa: toca do começo. */
 const go = (s: State, patch: Partial<State>): State => ({ ...s, ...patch, nonce: s.nonce + 1, autoplay: true, startAt: 0 });
@@ -36,12 +61,13 @@ export function usePlayerQueue() {
 
   const current = st.index >= 0 ? (st.queue[st.index] ?? null) : null;
 
-  const play = useCallback((track: Track, list: Track[]) => {
+  /** `source` = filtros da lista tocada (para o aleatório sortear entre toda a lista, não só o que está carregado). */
+  const play = useCallback((track: Track, list: Track[], source: QueueSource | null = null) => {
     setSt((s) => {
       const i = list.findIndex((t) => t.id === track.id);
-      return i < 0
-        ? go(s, { queue: [track], index: 0 })
-        : go(s, { queue: list, index: i });
+      const base = i < 0 ? { queue: [track], index: 0, source: null } : { queue: list, index: i, source };
+      // aleatório ligado: a fila nova já nasce embaralhada, começando pela faixa clicada
+      return go(s, s.shuffle ? { ...base, ...shuffleAll(base.queue, base.index) } : base);
     });
   }, [setSt]);
 
@@ -57,13 +83,11 @@ export function usePlayerQueue() {
         if (s.index < 0) return s;
         if (auto && s.repeat === "one") return go(s, {});
         const n = s.queue.length;
-        if (s.shuffle && n > 1) {
-          let j = s.index;
-          while (j === s.index) j = Math.floor(Math.random() * n);
-          return go(s, { index: j });
-        }
         if (s.index + 1 < n) return go(s, { index: s.index + 1 });
-        if (s.repeat === "all" && n > 0) return go(s, { index: 0 });
+        if (s.repeat === "all" && n > 0) {
+          // aleatório: a volta ao começo sorteia uma ordem nova
+          return go(s, s.shuffle ? { queue: shuffled(s.queue), index: 0 } : { index: 0 });
+        }
         return s; // fim da fila
       });
       const after = stRef.current;
@@ -151,13 +175,14 @@ export function usePlayerQueue() {
 
   /** Restaura a fila salva: carrega a faixa atual sem tocar e retoma da posição guardada. */
   const restore = useCallback(
-    (r: { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode; position: number }) => {
+    (r: { queue: Track[]; index: number; shuffle: boolean; repeat: RepeatMode; position: number; source?: QueueSource | null }) => {
       setSt((s) => ({
         ...s,
         queue: r.queue,
         index: r.index,
         shuffle: r.shuffle,
         repeat: r.repeat,
+        source: r.source ?? null,
         nonce: s.nonce + 1,
         autoplay: false,
         startAt: r.position,
@@ -166,7 +191,47 @@ export function usePlayerQueue() {
     [setSt],
   );
 
-  const toggleShuffle = useCallback(() => setSt((s) => ({ ...s, shuffle: !s.shuffle })), [setSt]);
+  /** Ligar embaralha a fila (a faixa atual fica no topo); desligar deixa a fila como está. */
+  const toggleShuffle = useCallback(
+    () => setSt((s) => (s.shuffle ? { ...s, shuffle: false } : { ...s, shuffle: true, ...shuffleAll(s.queue, s.index) })),
+    [setSt],
+  );
+
+  // Reabastece o aleatório: quando restam poucas a seguir, sorteia mais da origem (em lote) e descarta o histórico antigo.
+  const refilling = useRef(false);
+  const exhausted = useRef<{ source: QueueSource; size: number } | null>(null);
+  const { shuffle: shuffleOn, source: queueSource, index: queueIndex } = st;
+  const queueSize = st.queue.length;
+  useEffect(() => {
+    if (!shuffleOn || !queueSource || queueIndex < 0 || refilling.current) return;
+    const ahead = queueSize - queueIndex - 1;
+    if (ahead >= REFILL_BELOW) return;
+    const done = exhausted.current;
+    if (done && done.source === queueSource && done.size === queueSize) return; // já não há o que sortear
+    refilling.current = true;
+    const q = stRef.current.queue;
+    const exclude = [...q.slice(queueIndex + 1), ...q.slice(0, queueIndex + 1)].slice(0, MAX_EXCLUDE).map((t) => t.id);
+    fetchRandomTracks(queueSource, Math.min(200, TARGET_AHEAD - ahead), exclude)
+      .then((more) => {
+        setSt((s) => {
+          if (!s.shuffle || s.source !== queueSource) return s;
+          const have = new Set(s.queue.map((t) => t.id));
+          const add = more.filter((t) => !have.has(t.id));
+          if (!add.length) {
+            exhausted.current = { source: queueSource, size: s.queue.length };
+            return s;
+          }
+          const drop = Math.max(0, s.index - KEEP_BEHIND);
+          return { ...s, queue: [...s.queue.slice(drop), ...add], index: s.index - drop };
+        });
+      })
+      .catch(() => {
+        exhausted.current = { source: queueSource, size: queueSize }; // servidor fora: tenta de novo quando a fila mudar
+      })
+      .finally(() => {
+        refilling.current = false;
+      });
+  }, [shuffleOn, queueSource, queueIndex, queueSize, setSt]);
   const cycleRepeat = useCallback(
     () =>
       setSt((s) => ({
@@ -179,7 +244,7 @@ export function usePlayerQueue() {
   const hasPrev = st.index > 0 || (st.repeat === "all" && st.queue.length > 1);
   const hasNext =
     st.index >= 0 &&
-    (st.index < st.queue.length - 1 || st.repeat !== "off" || (st.shuffle && st.queue.length > 1));
+    (st.index < st.queue.length - 1 || st.repeat !== "off");
 
   return useMemo(
     () => ({
@@ -190,6 +255,7 @@ export function usePlayerQueue() {
       startAt: st.startAt,
       shuffle: st.shuffle,
       repeat: st.repeat,
+      source: st.source,
       current,
       hasPrev,
       hasNext,

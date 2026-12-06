@@ -21,7 +21,7 @@ export async function login(username: string, password: string): Promise<string>
 
 /** Encerra a sessão (apaga o cookie). */
 export async function logout(): Promise<void> {
-  await apiFetch(`/api/auth/logout`, { method: "POST", silent: true }).catch(() => {});
+  await apiFetch(`/api/auth/logout`, { method: "POST", keepalive: true, silent: true }).catch(() => {});
 }
 
 export async function register(username: string, password: string): Promise<void> {

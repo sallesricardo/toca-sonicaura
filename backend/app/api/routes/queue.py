@@ -17,7 +17,7 @@ def get_queue(db: Session = Depends(get_db), user: models.User = Depends(get_cur
     if row is None:
         return QueueState()
     return QueueState(ids=list(row.items or []), index=row.current_index, position=row.position,
-                      shuffle=row.shuffle, repeat=row.repeat)
+                      shuffle=row.shuffle, repeat=row.repeat, source=row.source)
 
 
 @router.put("", response_model=QueueState)
@@ -32,5 +32,6 @@ def put_queue(body: QueueState, db: Session = Depends(get_db), user: models.User
         db.add(row)
     row.items, row.current_index, row.position = ids, index, body.position
     row.shuffle, row.repeat = body.shuffle, body.repeat
+    row.source = body.source.model_dump(exclude_none=True) if body.source else None
     db.commit()
-    return QueueState(ids=ids, index=index, position=row.position, shuffle=row.shuffle, repeat=row.repeat)
+    return QueueState(ids=ids, index=index, position=row.position, shuffle=row.shuffle, repeat=row.repeat, source=row.source)

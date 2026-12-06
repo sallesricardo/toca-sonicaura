@@ -42,6 +42,31 @@ export type TrackQuery = {
   limit?: number;
 };
 
+/** Filtros da lista de onde a fila saiu: o modo aleatório sorteia entre as faixas que passam por eles. */
+export type QueueSource = {
+  q?: string | null;
+  artista_id?: number | null;
+  album_id?: number | null;
+  genero?: string | null;
+  ano?: number | null;
+  formato?: string | null;
+  favoritas?: boolean;
+};
+
+/** Sorteia faixas (sem as de `exclude`) entre as que passam pelos filtros da origem. */
+export async function fetchRandomTracks(source: QueueSource, count: number, exclude: number[], signal?: AbortSignal): Promise<Track[]> {
+  const body = { count, exclude, ...Object.fromEntries(Object.entries(source).filter(([, v]) => v != null && v !== "")) };
+  const res = await apiFetch("/api/tracks/random", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+    silent: true,
+  });
+  if (!res.ok) throw new Error(await errorMessage(res, "Falha ao sortear faixas"));
+  return res.json();
+}
+
 export type Page<T> = { items: T[]; total: number };
 
 export async function fetchTracks(opts: TrackQuery, signal?: AbortSignal): Promise<Page<Track>> {

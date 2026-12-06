@@ -16,10 +16,12 @@ def test_queue_needs_login():
 
 def test_empty_by_default_then_roundtrip_and_overwrite():
     h = make_user()["headers"]
-    assert client.get("/api/queue", headers=h).json() == {"ids": [], "index": -1, "position": 0.0, "shuffle": False, "repeat": "off"}
-    body = {"ids": [5, 3, 9], "index": 1, "position": 42.5, "shuffle": True, "repeat": "all"}
+    assert client.get("/api/queue", headers=h).json() == {"ids": [], "index": -1, "position": 0.0, "shuffle": False, "repeat": "off", "source": None}
+    body = {"ids": [5, 3, 9], "index": 1, "position": 42.5, "shuffle": True, "repeat": "all", "source": {"genero": "Rock", "favoritas": True}}
     assert client.put("/api/queue", headers=h, json=body).status_code == 200
-    assert client.get("/api/queue", headers=h).json() == body
+    got = client.get("/api/queue", headers=h).json()
+    assert got["source"].items() >= body["source"].items()  # os demais filtros voltam como null
+    assert {**got, "source": None} == {**body, "source": None}
     # a última gravação vence
     assert client.put("/api/queue", headers=h, json={"ids": [7], "index": 0}).status_code == 200
     got = client.get("/api/queue", headers=h).json()
@@ -50,3 +52,13 @@ def test_queue_is_removed_with_the_user():
         assert db.get(models.UserQueue, victim["id"]) is None
     finally:
         db.close()
+
+
+def test_source_roundtrip_and_validation():
+    h = make_user()["headers"]
+    src = {"q": "halo", "artista_id": 3, "favoritas": False}
+    client.put("/api/queue", headers=h, json={"ids": [1], "index": 0, "shuffle": True, "source": src})
+    assert client.get("/api/queue", headers=h).json()["source"].items() >= src.items()
+    client.put("/api/queue", headers=h, json={"ids": [1], "index": 0})  # sem origem: limpa
+    assert client.get("/api/queue", headers=h).json()["source"] is None
+    assert client.put("/api/queue", headers=h, json={"ids": [1], "source": {"sql": "x"}}).status_code == 422

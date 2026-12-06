@@ -9,6 +9,7 @@ import {
   fetchTracks,
   type AlbumItem,
   type ArtistItem,
+  type QueueSource,
   type Stats,
   type Track,
   type TrackQuery,
@@ -38,7 +39,7 @@ type Props = {
   scanning: boolean;
   currentId: number | null;
   playing: boolean;
-  onPlay: (track: Track, queue: Track[]) => void;
+  onPlay: (track: Track, queue: Track[], source?: QueueSource | null) => void;
   onEdit: (track: Track) => void;
   onInfo: (track: Track) => void;
   /** Administra licenças e origem das faixas */
@@ -121,6 +122,16 @@ export default function LibraryBrowser(p: Props) {
     skip,
     limit,
   });
+  // de onde o aleatório sorteia: a lista que está na tela (busca e filtros), não só as páginas carregadas
+  const playSource: QueueSource = {
+    q: query.trim() || null,
+    artista_id: f.artist?.id ?? null,
+    album_id: f.album?.id ?? null,
+    genero: f.genero || null,
+    ano: f.ano ? Number(f.ano) : null,
+    formato: f.formato || null,
+    favoritas: favOnly || undefined,
+  };
   const tracks = usePaged<Track>(
     view === "tracks",
     JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, favOnly, trackSort, order]),
@@ -411,7 +422,7 @@ export default function LibraryBrowser(p: Props) {
           selectMode={selectMode}
           selected={selected}
           onToggle={toggle}
-          onPlay={p.onPlay}
+          onPlay={(t, list) => p.onPlay(t, list, playSource)}
           favorites={p.favorites}
           onToggleFavorite={p.onToggleFavorite}
           canManage={p.canManage}

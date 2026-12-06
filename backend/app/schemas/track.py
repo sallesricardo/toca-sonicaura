@@ -82,6 +82,22 @@ class BulkMetadataResult(BaseModel):
     failed: List[BulkFailure]
 
 
+class RandomTracksRequest(BaseModel):
+    """Pedido de faixas aleatórias: os filtros são os da lista de faixas; `exclude` tira as que já estão na fila."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(default=20, ge=1, le=200)
+    exclude: List[int] = Field(default_factory=list, max_length=1500)
+    q: Optional[str] = Field(default=None, max_length=200)
+    artista_id: Optional[int] = None
+    album_id: Optional[int] = None
+    genero: Optional[str] = Field(default=None, max_length=100)
+    ano: Optional[int] = None
+    formato: Optional[str] = Field(default=None, max_length=20)
+    favoritas: bool = False
+
+
 class BulkLicenseUpdate(BaseModel):
     """Licença e/ou "editável" para várias faixas. Só os campos enviados mudam; `licenca_id: null`
     remove a licença. O link de origem é de cada faixa e não entra em lote."""

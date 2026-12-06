@@ -11,7 +11,7 @@ from app.services.permissions import AUDIT_MANAGE, has_permission
 from app.services.track_info import build_info
 from app.services.scan_manager import scan_state
 from app import models
-from app.schemas import BulkFailure, BulkLicenseUpdate, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, TrackLicenseUpdate, TrackRead, TrashItemRead
+from app.schemas import BulkFailure, BulkLicenseUpdate, BulkMetadataResult, BulkMetadataUpdate, MetadataUpdate, RandomTracksRequest, TrackLicenseUpdate, TrackRead, TrashItemRead
 from app.services.metadata import NotEditableError, update_track_metadata
 from app.services.permissions import LIBRARY_MANAGE
 from app.api.deps import permission_if_protected
@@ -56,6 +56,32 @@ def _order_by(sort: str, order: str, plays_cols=None):
     return cols + [models.Track.id]
 
 
+def _apply_filters(db: Session, query, user: Optional[models.User], *, artista_id=None, album_id=None, genero=None,
+                   ano=None, formato=None, favoritas=False, q=None):
+    """Filtros de lista compartilhados pela listagem e pelo sorteio (aleatório)."""
+    if artista_id is not None:
+        query = query.filter(models.Track.artista_id == artista_id)
+    if album_id is not None:
+        query = query.filter(models.Track.album_id == album_id)
+    if genero:
+        query = query.filter(func.lower(models.Track.genero) == genero.strip().lower())
+    if ano is not None:
+        query = query.filter(models.Track.ano == ano)
+    if formato:
+        query = query.filter(func.lower(models.Track.formato) == formato.strip().lower().lstrip("."))
+    if favoritas:
+        if user is None:
+            raise HTTPException(status_code=401, detail="Entre para ver suas favoritas.")
+        query = query.filter(
+            models.Track.id.in_(db.query(models.Favorite.track_id).filter(models.Favorite.user_id == user.id))
+        )
+    termo = normalize(q) if q else ""
+    if termo:
+        # `busca` já guarda título+artista+álbum sem acentos/maiúsculas: é só um LIKE no banco
+        query = query.filter(models.Track.busca.contains(termo, autoescape=True))
+    return query
+
+
 @router.get("", response_model=List[TrackRead])
 def list_tracks(
     response: Response,
@@ -85,10 +111,6 @@ def list_tracks(
         query = query.filter(
             models.Track.is_deleted == False, models.Track.is_missing == False
         )
-    if artista_id is not None:
-        query = query.filter(models.Track.artista_id == artista_id)
-    if album_id is not None:
-        query = query.filter(models.Track.album_id == album_id)
     if ids is not None:
         try:
             wanted = [int(x) for x in ids.split(",") if x.strip()]
@@ -97,22 +119,8 @@ def list_tracks(
         if len(wanted) > 200:
             raise HTTPException(status_code=422, detail="No máximo 200 ids por requisição.")
         query = query.filter(models.Track.id.in_(wanted))
-    if genero:
-        query = query.filter(func.lower(models.Track.genero) == genero.strip().lower())
-    if ano is not None:
-        query = query.filter(models.Track.ano == ano)
-    if formato:
-        query = query.filter(func.lower(models.Track.formato) == formato.strip().lower().lstrip("."))
-    if favoritas:
-        if user is None:
-            raise HTTPException(status_code=401, detail="Entre para ver suas favoritas.")
-        query = query.filter(
-            models.Track.id.in_(db.query(models.Favorite.track_id).filter(models.Favorite.user_id == user.id))
-        )
-    termo = normalize(q) if q else ""
-    if termo:
-        # `busca` já guarda título+artista+álbum sem acentos/maiúsculas: é só um LIKE no banco
-        query = query.filter(models.Track.busca.contains(termo, autoescape=True))
+    query = _apply_filters(db, query, user, artista_id=artista_id, album_id=album_id, genero=genero, ano=ano,
+                           formato=formato, favoritas=favoritas, q=q)
     plays_cols = None
     if sort in ("tocadas", "recentes"):
         # com login ativo, quem não é admin ordena só pelas próprias reproduções (a mesma regra do diálogo Informações)
@@ -126,6 +134,26 @@ def list_tracks(
     loaders = (joinedload(models.Track.artista), joinedload(models.Track.album).joinedload(models.Album.artista))
 
     return ordered.options(*loaders).offset(skip).limit(limit).all()
+
+
+@router.post("/random", response_model=List[TrackRead])
+def random_tracks(
+    body: RandomTracksRequest,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(get_optional_user),
+):
+    """Sorteia faixas (ativas, com o arquivo no disco) entre as que passam nos mesmos filtros da lista,
+    sem as de `exclude`. Alimenta o modo aleatório: a fila vai sendo reabastecida aos poucos."""
+    query = (
+        db.query(models.Track)
+        .filter(models.Track.is_deleted == False, models.Track.is_missing == False)  # noqa: E712
+    )
+    query = _apply_filters(db, query, user, artista_id=body.artista_id, album_id=body.album_id, genero=body.genero,
+                           ano=body.ano, formato=body.formato, favoritas=body.favoritas, q=body.q)
+    if body.exclude:
+        query = query.filter(models.Track.id.notin_(body.exclude))
+    loaders = (joinedload(models.Track.artista), joinedload(models.Track.album).joinedload(models.Album.artista))
+    return query.options(*loaders).order_by(func.random()).limit(body.count).all()
 
 
 @router.get("/{track_id}/info")
