@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { fetchRandomTracks, type QueueSource, type Track } from "./api";
+import { fetchRandomTracks, fetchTracks, sourceQuery, type QueueSource, type Track } from "./api";
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -23,9 +23,19 @@ const INITIAL: State = { queue: [], index: -1, nonce: 0, autoplay: true, startAt
 
 /** No aleatório, a fila é a ordem real de reprodução: mantém ~100 a seguir e as últimas 50 já tocadas. */
 const TARGET_AHEAD = 100;
-const REFILL_BELOW = 30;
+const REFILL_BELOW = 80; // reabastece em lotes de ao menos 20 até chegar a ~100 a seguir
 const KEEP_BEHIND = 50;
 const MAX_EXCLUDE = 1500; // limite do backend
+
+/** Fila normal: a fila é independente da lista na tela. Entram as próximas 30 da lista e, quando restam
+ *  menos de 30 a seguir, mais 20 por vez; as últimas 30 já tocadas ficam para voltar. */
+const ORDERED_AHEAD = 30;
+const ORDERED_CHUNK = 20;
+const ORDERED_BEHIND = 30;
+
+/** Mesma lista (filtros e ordem), sem contar até onde a fila já avançou. */
+const sameList = (a: QueueSource | null, b: QueueSource | null) =>
+  !!a && !!b && JSON.stringify({ ...a, offset: 0 }) === JSON.stringify({ ...b, offset: 0 });
 
 /** Embaralha uma cópia (Fisher–Yates). */
 function shuffled<T>(items: T[]): T[] {
@@ -65,9 +75,15 @@ export function usePlayerQueue() {
   const play = useCallback((track: Track, list: Track[], source: QueueSource | null = null) => {
     setSt((s) => {
       const i = list.findIndex((t) => t.id === track.id);
-      const base = i < 0 ? { queue: [track], index: 0, source: null } : { queue: list, index: i, source };
+      if (i < 0) return go(s, { queue: [track], index: 0, source: null });
       // aleatório ligado: a fila nova já nasce embaralhada, começando pela faixa clicada
-      return go(s, s.shuffle ? { ...base, ...shuffleAll(base.queue, base.index) } : base);
+      if (s.shuffle) return go(s, { source, ...shuffleAll(list, i) });
+      if (!source?.sort) return go(s, { queue: list, index: i, source }); // lista completa (playlist, álbum…)
+      // clicou na que já era a próxima da mesma lista: só avança, mantendo o que já tocou
+      if (sameList(s.source, source) && s.queue[s.index + 1]?.id === track.id) return go(s, { index: s.index + 1 });
+      // fila normal: a clicada e as próximas da lista; o resto entra aos poucos
+      const queue = list.slice(i, i + 1 + ORDERED_AHEAD);
+      return go(s, { queue, index: 0, source: { ...source, offset: i + queue.length } });
     });
   }, [setSt]);
 
@@ -162,10 +178,11 @@ export function usePlayerQueue() {
     });
   }, [setSt]);
 
+  /** Esvazia o que vem depois e para de reabastecer (senão a fila encheria de novo na hora). */
   const clear = useCallback(() => {
     setSt((s) => {
       const cur = s.index >= 0 ? s.queue[s.index] : null;
-      return { ...s, queue: cur ? [cur] : [], index: cur ? 0 : -1 };
+      return { ...s, queue: cur ? [cur] : [], index: cur ? 0 : -1, source: null };
     });
   }, [setSt]);
 
@@ -193,7 +210,12 @@ export function usePlayerQueue() {
 
   /** Ligar embaralha a fila (a faixa atual fica no topo); desligar deixa a fila como está. */
   const toggleShuffle = useCallback(
-    () => setSt((s) => (s.shuffle ? { ...s, shuffle: false } : { ...s, shuffle: true, ...shuffleAll(s.queue, s.index) })),
+    () =>
+      setSt((s) => {
+        if (!s.shuffle) return { ...s, shuffle: true, ...shuffleAll(s.queue, s.index) };
+        // desligado, a fila fica como está e deixa de ser reabastecida (a ordem da lista se perdeu no embaralhado)
+        return { ...s, shuffle: false, source: s.source ? { ...s.source, offset: null } : null };
+      }),
     [setSt],
   );
 
@@ -232,6 +254,48 @@ export function usePlayerQueue() {
         refilling.current = false;
       });
   }, [shuffleOn, queueSource, queueIndex, queueSize, setSt]);
+
+  // Reabastece a fila normal: quando restam menos de 30 a seguir, busca mais 20 da lista, na ordem em que ela está.
+  const fetching = useRef(false);
+  const ended = useRef<{ source: QueueSource; size: number } | null>(null);
+  const queueOffset = queueSource?.offset;
+  useEffect(() => {
+    if (shuffleOn || !queueSource || queueOffset == null || !queueSource.sort || queueIndex < 0 || fetching.current) return;
+    if (queueSize - queueIndex - 1 >= ORDERED_AHEAD) return;
+    const done = ended.current;
+    if (done && done.source === queueSource && done.size === queueSize) return; // a lista acabou
+    fetching.current = true;
+    const query = {
+      ...sourceQuery(queueSource),
+      sort: queueSource.sort,
+      order: queueSource.order ?? "asc",
+      skip: queueOffset,
+      limit: ORDERED_CHUNK,
+    };
+    fetchTracks(query)
+      .then(({ items }) => {
+        setSt((s) => {
+          if (s.shuffle || s.source !== queueSource) return s;
+          const have = new Set(s.queue.map((t) => t.id));
+          const add = items.filter((t) => !have.has(t.id));
+          // fim da lista: com "repetir tudo" ela recomeça do começo
+          const wrapped = items.length < ORDERED_CHUNK && s.repeat === "all";
+          const offset = wrapped ? 0 : queueOffset + items.length;
+          if (!add.length && offset === queueOffset) {
+            ended.current = { source: queueSource, size: s.queue.length };
+            return s;
+          }
+          const drop = Math.max(0, s.index - ORDERED_BEHIND);
+          return { ...s, queue: [...s.queue.slice(drop), ...add], index: s.index - drop, source: { ...queueSource, offset } };
+        });
+      })
+      .catch(() => {
+        ended.current = { source: queueSource, size: queueSize }; // servidor fora: tenta de novo quando a fila mudar
+      })
+      .finally(() => {
+        fetching.current = false;
+      });
+  }, [shuffleOn, queueSource, queueOffset, queueIndex, queueSize, setSt]);
   const cycleRepeat = useCallback(
     () =>
       setSt((s) => ({

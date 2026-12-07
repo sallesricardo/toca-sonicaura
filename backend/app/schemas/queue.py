@@ -15,6 +15,10 @@ class QueueSource(BaseModel):
     ano: Optional[int] = None
     formato: Optional[str] = Field(None, max_length=20)
     favoritas: bool = False
+    # fila "normal": a ordem da lista e onde ela parou (posição da próxima faixa a entrar na fila)
+    sort: Optional[str] = Field(None, pattern="^(artista|titulo|album|ano|duracao|adicionada|tocadas|recentes)$")
+    order: Optional[str] = Field(None, pattern="^(asc|desc)$")
+    offset: Optional[int] = Field(None, ge=0)
 
 
 class QueueState(BaseModel):

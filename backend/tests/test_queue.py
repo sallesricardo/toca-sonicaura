@@ -62,3 +62,12 @@ def test_source_roundtrip_and_validation():
     client.put("/api/queue", headers=h, json={"ids": [1], "index": 0})  # sem origem: limpa
     assert client.get("/api/queue", headers=h).json()["source"] is None
     assert client.put("/api/queue", headers=h, json={"ids": [1], "source": {"sql": "x"}}).status_code == 422
+
+
+def test_ordered_source_fields():
+    h = make_user()["headers"]
+    src = {"genero": "Rock", "sort": "titulo", "order": "desc", "offset": 31}
+    client.put("/api/queue", headers=h, json={"ids": [1], "index": 0, "source": src})
+    assert client.get("/api/queue", headers=h).json()["source"].items() >= src.items()
+    for bad in ({"sort": "drop table"}, {"order": "sideways"}, {"offset": -1}):
+        assert client.put("/api/queue", headers=h, json={"ids": [1], "source": bad}).status_code == 422

@@ -51,11 +51,30 @@ export type QueueSource = {
   ano?: number | null;
   formato?: string | null;
   favoritas?: boolean;
+  /** Fila normal: a ordem da lista e a posição (offset) da próxima faixa a entrar na fila */
+  sort?: NonNullable<TrackQuery["sort"]> | null;
+  order?: "asc" | "desc" | null;
+  offset?: number | null;
 };
+
+/** Os filtros de uma origem como consulta de lista (a ordem e a posição vão à parte). */
+export function sourceQuery(source: QueueSource): TrackQuery {
+  return {
+    q: source.q || undefined,
+    artistaId: source.artista_id ?? undefined,
+    albumId: source.album_id ?? undefined,
+    genero: source.genero || undefined,
+    ano: source.ano ?? undefined,
+    formato: source.formato || undefined,
+    favoritas: source.favoritas || undefined,
+  };
+}
 
 /** Sorteia faixas (sem as de `exclude`) entre as que passam pelos filtros da origem. */
 export async function fetchRandomTracks(source: QueueSource, count: number, exclude: number[], signal?: AbortSignal): Promise<Track[]> {
-  const body = { count, exclude, ...Object.fromEntries(Object.entries(source).filter(([, v]) => v != null && v !== "")) };
+  const { q, artista_id, album_id, genero, ano, formato, favoritas } = source; // o sorteio só usa os filtros
+  const filters = { q, artista_id, album_id, genero, ano, formato, favoritas };
+  const body = { count, exclude, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v != null && v !== "")) };
   const res = await apiFetch("/api/tracks/random", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

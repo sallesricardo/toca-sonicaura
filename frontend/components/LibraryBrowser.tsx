@@ -131,6 +131,8 @@ export default function LibraryBrowser(p: Props) {
     ano: f.ano ? Number(f.ano) : null,
     formato: f.formato || null,
     favoritas: favOnly || undefined,
+    sort: trackSort, // a fila segue a ordem da lista na tela
+    order,
   };
   const tracks = usePaged<Track>(
     view === "tracks",
