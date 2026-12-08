@@ -9,7 +9,7 @@ export async function fetchServerQueue(signal?: AbortSignal): Promise<SavedQueue
   if (!d.ids?.length) return null;
   // o servidor devolve os filtros não usados como null: guardamos só os que valem
   const source = d.source ? Object.fromEntries(Object.entries(d.source).filter(([, v]) => v != null && v !== false)) : null;
-  return { v: 1, ids: d.ids, index: d.index, shuffle: d.shuffle, repeat: d.repeat, position: d.position, source: source && Object.keys(source).length ? source : null };
+  return { v: 1, ids: d.ids, index: d.index, shuffle: d.shuffle, repeat: d.repeat, position: d.position, source };
 }
 
 /** Grava a fila (a última gravação vence). `keepalive` deixa o pedido terminar ao fechar a página. */

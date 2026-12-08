@@ -6,7 +6,7 @@ import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { useQueueSync } from "@/lib/useQueueSync";
-import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type Track } from "@/lib/api";
+import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type QueueSource, type Track } from "@/lib/api";
 import InfoDialog from "./InfoDialog";
 import LicenseDialog from "./LicenseDialog";
 import LyricsDialog from "./LyricsDialog";
@@ -182,6 +182,16 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     [queuedIds, updateQueued],
   );
 
+  // filtros da última lista (biblioteca ou favoritas) que esteve na tela: de onde o aleatório sorteia
+  const listSource = useRef<QueueSource | null>(null);
+  const onListSource = useCallback((s: QueueSource) => {
+    listSource.current = s;
+  }, []);
+  const toggleShuffle = useCallback(
+    () => pq.toggleShuffle({ playing, listSource: listSource.current }),
+    [pq.toggleShuffle, playing], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   useShortcuts({
     toggle: () => playerRef.current?.toggle(),
     seekBy: (s) => playerRef.current?.seekBy(s),
@@ -189,7 +199,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     mute: () => playerRef.current?.toggleMute(),
     next: () => pq.next(),
     prev: () => pq.prev(),
-    shuffle: pq.toggleShuffle,
+    shuffle: toggleShuffle,
     repeat: pq.cycleRepeat,
     queue: () => setQueueOpen((o) => !o),
     favorite: () => {
@@ -231,6 +241,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
     onChanged={bump}
     onNotice={notify}
     onlyFavorites={onlyFavorites}
+    onSource={onListSource}
     syncUrl={!onlyFavorites && tab === "library"}
     />
   );
@@ -418,7 +429,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         onPrev={pq.prev}
         onNext={() => pq.next()}
         onEnded={() => pq.next(true)}
-        onToggleShuffle={pq.toggleShuffle}
+        onToggleShuffle={toggleShuffle}
         onCycleRepeat={pq.cycleRepeat}
         onToggleQueue={() => setQueueOpen((o) => !o)}
         onPlayingChange={setPlaying}

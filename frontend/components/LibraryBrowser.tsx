@@ -57,6 +57,8 @@ type Props = {
   onlyFavorites?: boolean;
   /** Espelha busca, filtros e ordem na URL (só a biblioteca, quando visível) */
   syncUrl?: boolean;
+  /** Avisa os filtros da lista quando ela está na tela (o aleatório sorteia da última lista vista) */
+  onSource?: (source: QueueSource) => void;
   /** muda quando uma favorita é gravada, para recarregar a lista filtrada */
   favoritesVersion: number;
   onToggleFavorite: (trackId: number) => void;
@@ -134,6 +136,11 @@ export default function LibraryBrowser(p: Props) {
     sort: trackSort, // a fila segue a ordem da lista na tela
     order,
   };
+  const sourceKey = JSON.stringify(playSource);
+  const { syncUrl, onlyFavorites, onSource } = p;
+  useEffect(() => {
+    if (syncUrl || onlyFavorites) onSource?.(JSON.parse(sourceKey));
+  }, [syncUrl, onlyFavorites, onSource, sourceKey]);
   const tracks = usePaged<Track>(
     view === "tracks",
     JSON.stringify([query, f.artist?.id, f.album?.id, f.genero, f.ano, f.formato, favOnly, trackSort, order]),

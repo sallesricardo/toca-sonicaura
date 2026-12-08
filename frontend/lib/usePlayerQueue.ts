@@ -21,14 +21,10 @@ type State = {
 
 const INITIAL: State = { queue: [], index: -1, nonce: 0, autoplay: true, startAt: 0, shuffle: false, repeat: "off", source: null };
 
-/** No aleatório, a fila é a ordem real de reprodução: mantém ~100 a seguir e as últimas 50 já tocadas. */
-const TARGET_AHEAD = 100;
-const REFILL_BELOW = 80; // reabastece em lotes de ao menos 20 até chegar a ~100 a seguir
-const KEEP_BEHIND = 50;
 const MAX_EXCLUDE = 1500; // limite do backend
 
-/** Fila normal: a fila é independente da lista na tela. Entram as próximas 30 da lista e, quando restam
- *  menos de 30 a seguir, mais 20 por vez; as últimas 30 já tocadas ficam para voltar. */
+/** A fila (sequencial ou aleatória) é independente da lista na tela: nasce com a faixa atual e 30 a seguir,
+ *  quando restam menos de 30 entram mais 20 por vez, e as últimas 30 já tocadas ficam para voltar. */
 const ORDERED_AHEAD = 30;
 const ORDERED_CHUNK = 20;
 const ORDERED_BEHIND = 30;
@@ -77,7 +73,13 @@ export function usePlayerQueue() {
       const i = list.findIndex((t) => t.id === track.id);
       if (i < 0) return go(s, { queue: [track], index: 0, source: null });
       // aleatório ligado: a fila nova já nasce embaralhada, começando pela faixa clicada
-      if (s.shuffle) return go(s, { source, ...shuffleAll(list, i) });
+      if (s.shuffle) {
+        const sh = shuffleAll(list, i);
+        // com origem, a fila nasce com 31 e o servidor sorteia o resto aos poucos; sem origem (playlist) vai inteira
+        return source
+          ? go(s, { source: { ...source, sort: null, order: null, offset: null }, queue: sh.queue.slice(0, ORDERED_AHEAD + 1), index: sh.index })
+          : go(s, { source, ...sh });
+      }
       if (!source?.sort) return go(s, { queue: list, index: i, source }); // lista completa (playlist, álbum…)
       // clicou na que já era a próxima da mesma lista: só avança, mantendo o que já tocou
       if (sameList(s.source, source) && s.queue[s.index + 1]?.id === track.id) return go(s, { index: s.index + 1 });
@@ -208,14 +210,40 @@ export function usePlayerQueue() {
     [setSt],
   );
 
-  /** Ligar embaralha a fila (a faixa atual fica no topo); desligar deixa a fila como está. */
+  const freshQueue = useRef(0);
+
+  /**
+   * Ligar: com reprodução ativa, embaralha a fila (a faixa atual fica no topo). Sem reprodução ativa (pausado
+   * ou nada tocando), descarta a fila e cria uma nova toda aleatória, com 31 faixas e a primeira pronta
+   * para tocar. Desligar deixa a fila como está e a deixa de reabastecer (a ordem da lista se perdeu).
+   * `listSource` = filtros da lista que estava na tela, de onde sai o sorteio.
+   */
   const toggleShuffle = useCallback(
-    () =>
-      setSt((s) => {
-        if (!s.shuffle) return { ...s, shuffle: true, ...shuffleAll(s.queue, s.index) };
-        // desligado, a fila fica como está e deixa de ser reabastecida (a ordem da lista se perdeu no embaralhado)
-        return { ...s, shuffle: false, source: s.source ? { ...s.source, offset: null } : null };
-      }),
+    (opts?: { playing: boolean; listSource: QueueSource | null }) => {
+      const now = stRef.current;
+      if (now.shuffle) {
+        freshQueue.current++;
+        setSt((s) => ({ ...s, shuffle: false, source: s.source ? { ...s.source, offset: null } : null }));
+        return;
+      }
+      if (!opts || opts.playing) {
+        setSt((s) => ({ ...s, shuffle: true, ...shuffleAll(s.queue, s.index) }));
+        return;
+      }
+      const base = opts.listSource ?? now.source ?? {};
+      const source: QueueSource = { ...base, sort: null, order: null, offset: null };
+      const token = ++freshQueue.current;
+      setSt((s) => ({ ...s, shuffle: true, source }));
+      fetchRandomTracks(source, ORDERED_AHEAD + 1, [])
+        .then((tracks) =>
+          setSt((s) =>
+            !s.shuffle || freshQueue.current !== token
+              ? s
+              : { ...s, queue: tracks, index: tracks.length ? 0 : -1, nonce: s.nonce + 1, autoplay: false, startAt: 0 },
+          ),
+        )
+        .catch(() => setSt((s) => (!s.shuffle || freshQueue.current !== token ? s : { ...s, ...shuffleAll(s.queue, s.index) })));
+    },
     [setSt],
   );
 
@@ -227,13 +255,13 @@ export function usePlayerQueue() {
   useEffect(() => {
     if (!shuffleOn || !queueSource || queueIndex < 0 || refilling.current) return;
     const ahead = queueSize - queueIndex - 1;
-    if (ahead >= REFILL_BELOW) return;
+    if (ahead >= ORDERED_AHEAD) return;
     const done = exhausted.current;
     if (done && done.source === queueSource && done.size === queueSize) return; // já não há o que sortear
     refilling.current = true;
     const q = stRef.current.queue;
     const exclude = [...q.slice(queueIndex + 1), ...q.slice(0, queueIndex + 1)].slice(0, MAX_EXCLUDE).map((t) => t.id);
-    fetchRandomTracks(queueSource, Math.min(200, TARGET_AHEAD - ahead), exclude)
+    fetchRandomTracks(queueSource, ORDERED_CHUNK, exclude)
       .then((more) => {
         setSt((s) => {
           if (!s.shuffle || s.source !== queueSource) return s;
@@ -243,7 +271,7 @@ export function usePlayerQueue() {
             exhausted.current = { source: queueSource, size: s.queue.length };
             return s;
           }
-          const drop = Math.max(0, s.index - KEEP_BEHIND);
+          const drop = Math.max(0, s.index - ORDERED_BEHIND);
           return { ...s, queue: [...s.queue.slice(drop), ...add], index: s.index - drop };
         });
       })
