@@ -41,6 +41,7 @@ ROUTES = [
     ("POST", "/api/organize"), ("GET", "/api/audit"), ("PUT", "/api/albums/1/cover"), ("DELETE", "/api/albums/1/cover"), ("GET", "/api/audit/summary"), ("GET", "/api/audit/export"), ("POST", "/api/audit/purge"), ("GET", "/api/playlists"), ("POST", "/api/playlists"),
     ("GET", "/api/now-playing"), ("PUT", "/api/now-playing"), ("GET", "/api/favorites/ids"), ("PUT", "/api/favorites/1"), ("GET", "/api/users"), ("GET", "/api/licenses"), ("POST", "/api/licenses"), ("PATCH", "/api/tracks/1/license"), ("POST", "/api/tracks/bulk-license"), ("GET", "/api/admin/stats"), ("POST", "/api/users/me/password"), ("GET", "/api/auth/me"),
     ("GET", "/api/auth/media-token"), ("DELETE", "/api/tracks/1"),
+    ("GET", "/api/podcasts"), ("POST", "/api/podcasts"), ("GET", "/api/podcasts/1/cover"), ("GET", "/api/podcasts/1/episodes"), ("POST", "/api/podcasts/episodes/1/download"),
 ]
 
 

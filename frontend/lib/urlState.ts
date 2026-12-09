@@ -6,9 +6,9 @@ import type { TrackQuery } from "@/lib/api";
  * mantêm a aba, a seção de configurações e a busca/filtros da biblioteca. Usa a History API direto:
  * o app continua uma página só, sem rotas do Next.
  */
-const TABS: Tab[] = ["library", "queue", "playlists", "favorites", "credits", "settings"];
+const TABS: Tab[] = ["library", "queue", "playlists", "podcasts", "favorites", "credits", "settings"];
 const SLUG: Record<Tab, string> = {
-  library: "biblioteca", queue: "fila", playlists: "playlists", favorites: "favoritas", credits: "creditos", settings: "configuracoes",
+  library: "biblioteca", queue: "fila", playlists: "playlists", podcasts: "podcasts", favorites: "favoritas", credits: "creditos", settings: "configuracoes",
 };
 const VIEWS = ["tracks", "artists", "albums"] as const;
 const SORTS = ["artista", "titulo", "album", "ano", "duracao", "adicionada", "tocadas", "recentes"] as const;

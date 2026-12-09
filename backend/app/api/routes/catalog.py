@@ -16,7 +16,7 @@ T = models.Track
 
 
 def _visible():
-    return (T.is_deleted == False, T.is_missing == False)  # noqa: E712
+    return (T.is_deleted == False, T.is_missing == False, T.kind == "music")  # noqa: E712
 
 
 @router.get("/artists", response_model=List[ArtistListItem])

@@ -36,7 +36,7 @@ def test_accent_insensitive_in_all_lists():
     tag = uuid.uuid4().hex[:6]
     _add(f"Coração {tag}", f"Beyoncé {tag}", f"Ágætis {tag}")
     for path in ("/api/tracks", "/api/artists", "/api/albums"):
-        for q in (f"coracao {tag}", f"CORAÇÃO {tag}") if path == "/api/tracks" else (f"beyonce {tag}", f"BEYONCÉ {tag}") if path == "/api/artists" else (f"agaetis {tag}".replace("ae", "æ"), f"ágætis {tag}"):
+        for q in (f"coracao {tag}", f"CORAÇÃO {tag}") if path == "/api/tracks" else (f"beyonce {tag}", f"BEYONCÉ {tag}") if path == "/api/artists" else (f"agætis {tag}", f"ágætis {tag}"):
             res = client.get(path, params={"q": q})
             assert res.status_code == 200
             assert len(res.json()) >= 1, (path, q)

@@ -6,7 +6,7 @@ import { useHealth } from "@/lib/useHealth";
 import { usePlayerQueue } from "@/lib/usePlayerQueue";
 import { useShortcuts } from "@/lib/useShortcuts";
 import { useQueueSync } from "@/lib/useQueueSync";
-import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, type Me, type QueueSource, type Track } from "@/lib/api";
+import { UNAUTHORIZED_EVENT, deleteTrack, fetchMe, fetchTracks, logout as apiLogout, markTrackListened, type Me, type QueueSource, type Track } from "@/lib/api";
 import InfoDialog from "./InfoDialog";
 import LicenseDialog from "./LicenseDialog";
 import LyricsDialog from "./LyricsDialog";
@@ -23,6 +23,7 @@ import Playlists from "./Playlists";
 import Player, { type PlayerHandle } from "./Player";
 import QueuePanel from "./QueuePanel";
 import QueueView from "./QueueView";
+import Podcasts from "./Podcasts";
 import Credits from "./Credits";
 import Header, { type Tab } from "./Header";
 import { readTab, resetUrl, updateUrl, writeTab } from "@/lib/urlState";
@@ -56,6 +57,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
   const [notice, setNotice] = useState<Notice | null>(null);
   const [addingTracks, setAddingTracks] = useState<Track[] | null>(null); // diálogo "adicionar à playlist"
   const [plVersion, setPlVersion] = useState(0);
+  const [podVersion, setPodVersion] = useState(0); // um episódio terminou: a aba Podcasts recarrega o "ouvido"
   // Favoritas de quem está logado (só ids; as listas do servidor aplicam o filtro)
   const [favIds, setFavIds] = useState<Set<number>>(new Set());
   const [favVersion, setFavVersion] = useState(0); // muda quando uma favorita foi gravada: a lista filtrada recarrega
@@ -307,6 +309,18 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
           />
         </div>
         {favorites && tab === "favorites" && <div>{library(true)}</div>}
+        <div hidden={tab !== "podcasts"}>
+          <Podcasts
+            active={tab === "podcasts"}
+            version={podVersion}
+            canManage={me?.role === "admin" || !health.authRequired}
+            loggedIn={!!me}
+            currentId={pq.current?.id ?? null}
+            playing={playing}
+            onPlay={pq.play}
+            onNotice={notify}
+          />
+        </div>
         {tab === "credits" && <Credits active version={dataVersion} />}
         <div hidden={tab !== "settings"}>
           <Settings
@@ -428,7 +442,12 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         onToggleFavorite={() => pq.current && void toggleFavorite(pq.current.id)}
         onPrev={pq.prev}
         onNext={() => pq.next()}
-        onEnded={() => pq.next(true)}
+        onEnded={() => {
+          // episódio de podcast que terminou: marca como ouvido para quem está logado
+          const ended = pq.current;
+          if (me && ended?.kind === "podcast") void markTrackListened(ended.id).then(() => setPodVersion((v) => v + 1));
+          return pq.next(true);
+        }}
         onToggleShuffle={toggleShuffle}
         onCycleRepeat={pq.cycleRepeat}
         onToggleQueue={() => setQueueOpen((o) => !o)}

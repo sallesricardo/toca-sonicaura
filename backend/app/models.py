@@ -137,6 +137,9 @@ class Track(Base):
     duplicate_confidence: Mapped[Optional[float]] = mapped_column(Float, default=0.0)
     is_duplicate_resolved: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
+    # "music" (biblioteca) ou "podcast" (episódio baixado: fica fora das listas e contagens da música)
+    kind: Mapped[str] = mapped_column(String(10), default="music", server_default="music", index=True, nullable=False)
+
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
     # Arquivo sumiu do disco fora do app (órfão). Reversível: o scan limpa se o arquivo voltar.
     is_missing: Mapped[bool] = mapped_column(Boolean, default=False, index=True, nullable=False)
@@ -333,3 +336,71 @@ class Favorite(Base):
     )
     track_id: Mapped[int] = mapped_column(Integer, ForeignKey("tracks.id"), index=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Podcast(Base):
+    """Feed de podcast cadastrado por um administrador."""
+
+    __tablename__ = "podcasts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    url: Mapped[str] = mapped_column(String(2000), unique=True, nullable=False)
+    titulo: Mapped[str] = mapped_column(String(255), nullable=False)
+    autor: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    descricao: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    site: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    imagem_url: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    # nome do arquivo da capa no cache (COVERS_DIR); vazio se o feed não tem imagem ou ela falhou
+    capa_caminho: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    ativo: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true(), nullable=False)
+    # validadores do HTTP: a próxima consulta pergunta "mudou?" em vez de baixar o feed inteiro
+    etag: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    last_modified: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    verificado_em: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    proxima_verificacao: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    erro: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    episodes: Mapped[List["PodcastEpisode"]] = relationship(
+        back_populates="podcast", cascade="all, delete-orphan", order_by="PodcastEpisode.publicado_em.desc()"
+    )
+
+
+class PodcastEpisode(Base):
+    """Episódio de um feed. `status`: disponivel (só no feed), baixando, baixado, erro, removido (passou
+    da retenção: o arquivo foi apagado, mas dá para baixar de novo). Baixado, vira uma `Track` (kind podcast)."""
+
+    __tablename__ = "podcast_episodes"
+    __table_args__ = (UniqueConstraint("podcast_id", "guid", name="uq_podcast_episode_guid"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    podcast_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("podcasts.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    guid: Mapped[str] = mapped_column(String(1000), nullable=False)
+    titulo: Mapped[str] = mapped_column(String(500), nullable=False)
+    descricao: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    publicado_em: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    audio_url: Mapped[str] = mapped_column(String(2000), nullable=False)
+    audio_tipo: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    duracao_segundos: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # declarada no feed
+    status: Mapped[str] = mapped_column(String(10), default="disponivel", index=True, nullable=False)
+    erro: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    track_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("tracks.id"), index=True, nullable=True)
+    baixado_em: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), index=True, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    podcast: Mapped["Podcast"] = relationship(back_populates="episodes")
+    track: Mapped[Optional["Track"]] = relationship()
+
+
+class EpisodeListen(Base):
+    """Episódio que um usuário já ouviu (cada pessoa tem o seu controle)."""
+
+    __tablename__ = "episode_listens"
+
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    episode_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("podcast_episodes.id", ondelete="CASCADE"), primary_key=True
+    )
+    listened_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

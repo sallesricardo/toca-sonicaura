@@ -44,7 +44,7 @@ def suggestions(
     Só considera quem tem ao menos uma faixa ativa.
     """
     qn = normalize(q)
-    active = (models.Track.is_deleted == False, models.Track.is_missing == False)
+    active = (models.Track.is_deleted == False, models.Track.is_missing == False, models.Track.kind == "music")
     out = SuggestionsRead()
 
     if tipo in ("artista", "todos"):

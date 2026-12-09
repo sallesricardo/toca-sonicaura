@@ -13,9 +13,10 @@ ROLES = (ROLE_ADMIN, ROLE_USER)
 USERS_MANAGE = "users.manage"
 AUDIT_MANAGE = "audit.manage"  # exportar e limpar o log de atividade; ver a atividade de todos
 LIBRARY_MANAGE = "library.manage"  # lixeira, organizar e duplicatas
+PODCASTS_MANAGE = "podcasts.manage"  # cadastrar, pausar, checar e remover podcasts
 
 PERMISSIONS = {
-    ROLE_ADMIN: frozenset({USERS_MANAGE, AUDIT_MANAGE, LIBRARY_MANAGE}),
+    ROLE_ADMIN: frozenset({USERS_MANAGE, AUDIT_MANAGE, LIBRARY_MANAGE, PODCASTS_MANAGE}),
     ROLE_USER: frozenset(),
 }
 

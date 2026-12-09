@@ -112,6 +112,7 @@ def detect_duplicates(
             models.Track.is_deleted == False,
             models.Track.is_missing == False,
             models.Track.is_duplicate_resolved == False,
+            models.Track.kind == "music",
         )
         .all()
     )

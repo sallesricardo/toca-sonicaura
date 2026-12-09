@@ -20,6 +20,8 @@ export type Track = {
   duplicate_of_id: number | null;
   duplicate_method: DuplicateMethod | null;
   duplicate_confidence: number | null;
+  /** "podcast" = episódio baixado (fora das listas da biblioteca) */
+  kind?: "music" | "podcast";
   editavel: boolean;
   licenca_id: number | null;
   licenca_codigo: string | null;

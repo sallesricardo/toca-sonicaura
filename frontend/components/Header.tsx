@@ -1,6 +1,6 @@
 "use client";
 
-export type Tab = "library" | "queue" | "playlists" | "favorites" | "credits" | "settings";
+export type Tab = "library" | "queue" | "playlists" | "podcasts" | "favorites" | "credits" | "settings";
 
 type Props = {
   tab: Tab;
@@ -13,7 +13,7 @@ type Props = {
   onHelp: () => void;
 };
 
-/** Cabeçalho: título, abas (Biblioteca, Fila, Playlists, Favoritas, Créditos) e, no fim, ajuda, usuário e a engrenagem. */
+/** Cabeçalho: título, abas (Biblioteca, Fila, Playlists, Podcasts, Favoritas, Créditos) e, no fim, ajuda, usuário e a engrenagem. */
 export default function Header({ tab, onTab, showFavorites, user, onLogin, onLogout, onHelp }: Props) {
   const tabBtn = (id: Tab, label: string) => (
     <button
@@ -34,6 +34,7 @@ export default function Header({ tab, onTab, showFavorites, user, onLogin, onLog
             {tabBtn("library", "Biblioteca")}
             {tabBtn("queue", "Fila")}
             {tabBtn("playlists", "Playlists")}
+            {tabBtn("podcasts", "Podcasts")}
             {showFavorites && tabBtn("favorites", "Favoritas")}
             {tabBtn("credits", "Créditos")}
           </nav>

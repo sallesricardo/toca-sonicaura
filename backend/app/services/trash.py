@@ -31,6 +31,8 @@ def move_to_trash(db: Session, track: models.Track) -> Tuple[str, str]:
     Não faz commit. Retorna (origem, destino) para que o chamador possa
     desfazer a movimentação (`undo_move`) se o commit falhar.
     """
+    if track.kind != "music":
+        raise ValueError("Episódios de podcast são gerenciados na aba Podcasts.")
     src = resolve_track_path(track)
     if not os.path.isfile(src):
         raise FileNotFoundError(f"Arquivo não encontrado no disco: {track.caminho_arquivo}")

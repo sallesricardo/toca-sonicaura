@@ -21,6 +21,7 @@ class TrackBase(BaseModel):
 class TrackRead(TrackBase):
     model_config = ConfigDict(from_attributes=True)
 
+    kind: str = "music"  # "music" ou "podcast" (episódio baixado)
     editavel: bool = True
     licenca_id: Optional[int] = None
     licenca_codigo: Optional[str] = None

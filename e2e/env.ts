@@ -22,6 +22,10 @@ export const backendEnv: Record<string, string> = {
   MUSIC_DIR: path.join(work, "musicas"),
   TRASH_DIR: path.join(work, "trash"),
   COVERS_DIR: path.join(work, "covers"),
+  PODCASTS_DIR: path.join(work, "podcasts"),
+  // feeds de teste vêm de um servidor local (127.0.0.1), que o backend recusa por padrão; sem checagem em segundo plano
+  PODCASTS_ALLOW_PRIVATE_HOSTS: "true",
+  PODCASTS_ENABLED: "false",
   ENABLE_FINGERPRINT: "false",
   SECRET_KEY_FILE: path.join(work, "secret_key"),
   CORS_ORIGINS: WEB,

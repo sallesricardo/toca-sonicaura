@@ -107,7 +107,7 @@ def require_permission(permission: str):
     return dep
 
 
-_MEDIA_PATH = re.compile(r"^/api/(stream/\d+|albums/\d+/cover)$")
+_MEDIA_PATH = re.compile(r"^/api/(stream/\d+|albums/\d+/cover|podcasts/\d+/cover)$")
 
 
 def _media_user(request: Request, db: Session) -> Optional[models.User]:

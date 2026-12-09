@@ -30,7 +30,7 @@ TRACKS = [  # arquivo, título, artista, álbum, gênero, ano
 def reset_database() -> None:
     db = SessionLocal()
     try:
-        for table in ("user_queues", "track_lyrics", "track_plays", "favorites", "playlist_tracks", "playlists", "trashed_items", "tracks", "albums", "artists", "audit_logs", "users"):
+        for table in ("episode_listens", "podcast_episodes", "podcasts", "user_queues", "track_lyrics", "track_plays", "favorites", "playlist_tracks", "playlists", "trashed_items", "tracks", "albums", "artists", "audit_logs", "users"):
             db.execute(text(f"DELETE FROM {table}"))
         db.commit()
     finally:
@@ -38,7 +38,7 @@ def reset_database() -> None:
 
 
 def reset_files(settings) -> None:
-    for d in (settings.MUSIC_DIR, settings.TRASH_DIR, settings.COVERS_DIR):
+    for d in (settings.MUSIC_DIR, settings.TRASH_DIR, settings.COVERS_DIR, settings.PODCASTS_DIR):
         shutil.rmtree(d, ignore_errors=True)
     os.makedirs(settings.MUSIC_DIR, exist_ok=True)
 

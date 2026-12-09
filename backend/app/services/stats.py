@@ -76,18 +76,23 @@ def _count(db: Session, model, *filters) -> int:
 
 def collect(db: Session) -> AdminStats:
     T = models.Track
-    live = (T.is_deleted == False, T.is_missing == False)  # noqa: E712
+    live = (T.is_deleted == False, T.is_missing == False, T.kind == "music")  # noqa: E712
 
     sums = db.query(func.count(T.id), func.coalesce(func.sum(T.tamanho_bytes), 0),
                     func.coalesce(func.sum(T.duracao_segundos), 0.0), func.avg(T.bitrate)).filter(*live).one()
     library = LibraryStats(
         arquivos=sums[0], bytes=int(sums[1]), duracao_segundos=float(sums[2]),
         bitrate_medio_kbps=round(sums[3]) if sums[3] else None,
-        ausentes=_count(db, T, T.is_deleted == False, T.is_missing == True),  # noqa: E712
-        na_lixeira=_count(db, T, T.is_deleted == True),  # noqa: E712
+        ausentes=_count(db, T, T.is_deleted == False, T.is_missing == True, T.kind == "music"),  # noqa: E712
+        na_lixeira=_count(db, T, T.is_deleted == True, T.kind == "music"),  # noqa: E712
         duplicadas=_count(db, T, *live, T.duplicate_of_id.isnot(None), T.is_duplicate_resolved == False),  # noqa: E712
-        artistas=_count(db, models.Artist), albuns=_count(db, models.Album),
-        albuns_com_capa=_count(db, models.Album, models.Album.capa_caminho.isnot(None)),
+        artistas=db.query(func.count(func.distinct(T.artista_id))).filter(*live).scalar() or 0,
+        albuns=db.query(func.count(func.distinct(T.album_id))).filter(*live).scalar() or 0,
+        albuns_com_capa=(
+            db.query(func.count(models.Album.id))
+            .filter(models.Album.capa_caminho.isnot(None), models.Album.id.in_(db.query(T.album_id).filter(*live, T.album_id.isnot(None))))
+            .scalar() or 0
+        ),
         generos=db.query(func.count(func.distinct(T.genero))).filter(*live, T.genero.isnot(None), T.genero != "").scalar() or 0,
         com_licenca=_count(db, T, *live, T.licenca_id.isnot(None)),
         sem_licenca=_count(db, T, *live, T.licenca_id.is_(None)),

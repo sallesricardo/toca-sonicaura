@@ -17,3 +17,4 @@ from app.schemas.queue import QueueSource, QueueState  # noqa: F401
 from app.schemas.stats import (  # noqa: F401
     DatabaseStats, FormatStat, LastScan, LibraryStats, NameCount, AdminStats, StorageStats, TableCount, TopPlayed, UsageStats,
 )
+from app.schemas.podcast import EpisodeRead, PodcastCheckResult, PodcastCreate, PodcastRead, PodcastUpdate  # noqa: F401

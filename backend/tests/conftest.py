@@ -8,6 +8,8 @@ os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///
 os.environ["MUSIC_DIR"] = os.path.join(_tmp, "musicas")
 os.environ["TRASH_DIR"] = os.path.join(_tmp, "trash")
 os.environ["COVERS_DIR"] = os.path.join(_tmp, "covers")
+os.environ["PODCASTS_DIR"] = os.path.join(_tmp, "podcasts")
+os.environ["PODCASTS_ENABLED"] = "false"  # sem checagem automática em segundo plano nos testes
 os.environ["AUTH_REQUIRED"] = "false"  # a suíte antiga roda sem login; test_login_required liga a exigência
 os.environ["SECRET_KEY_FILE"] = os.path.join(_tmp, "secret_key")  # nunca toca no data/ real
 os.environ["ENABLE_FINGERPRINT"] = "false"  # ligado só no teste específico
@@ -41,7 +43,7 @@ def clean_db():
 
     db = SessionLocal()
     try:
-        for model in (models.TrackLyrics, models.UserQueue, models.TrackPlay, models.Favorite, models.PlaylistTrack, models.Playlist, models.TrashedItem, models.Track, models.License, models.Album, models.Artist):
+        for model in (models.EpisodeListen, models.PodcastEpisode, models.Podcast, models.TrackLyrics, models.UserQueue, models.TrackPlay, models.Favorite, models.PlaylistTrack, models.Playlist, models.TrashedItem, models.Track, models.License, models.Album, models.Artist):
             db.query(model).delete()
         db.commit()
     finally:

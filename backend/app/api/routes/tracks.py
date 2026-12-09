@@ -111,7 +111,9 @@ def list_tracks(
         query = query.filter(
             models.Track.is_deleted == False, models.Track.is_missing == False
         )
-    if ids is not None:
+    if ids is None:
+        query = query.filter(models.Track.kind == "music")  # episódios de podcast ficam na aba Podcasts
+    else:
         try:
             wanted = [int(x) for x in ids.split(",") if x.strip()]
         except ValueError:
@@ -146,7 +148,7 @@ def random_tracks(
     sem as de `exclude`. Alimenta o modo aleatório: a fila vai sendo reabastecida aos poucos."""
     query = (
         db.query(models.Track)
-        .filter(models.Track.is_deleted == False, models.Track.is_missing == False)  # noqa: E712
+        .filter(models.Track.is_deleted == False, models.Track.is_missing == False, models.Track.kind == "music")  # noqa: E712
     )
     query = _apply_filters(db, query, user, artista_id=body.artista_id, album_id=body.album_id, genero=body.genero,
                            ano=body.ano, formato=body.formato, favoritas=body.favoritas, q=body.q)
@@ -338,6 +340,9 @@ def delete_track(
     try:
         src, dest = move_to_trash(db, track)
     except FileNotFoundError as e:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(e))
+    except ValueError as e:
         db.rollback()
         raise HTTPException(status_code=409, detail=str(e))
     except OSError as e:

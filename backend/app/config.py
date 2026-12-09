@@ -28,6 +28,18 @@ class Settings(BaseSettings):
     TRASH_DIR: str = "./trash"
     COVERS_DIR: str = "./data/covers"
     PORT: int = 8000
+    # Podcasts: onde os episódios baixados ficam (fora do MUSIC_DIR, para o scan e a organização
+    # nunca mexerem neles), de quanto em quanto tempo os feeds são consultados e quantos dias um
+    # episódio baixado é mantido (0 = para sempre). PODCASTS_ENABLED=false desliga só a checagem
+    # automática; adicionar, checar e baixar à mão continuam funcionando.
+    PODCASTS_DIR: str = "./data/podcasts"
+    PODCASTS_ENABLED: bool = True
+    PODCASTS_CHECK_INTERVAL_MINUTES: int = 60
+    PODCASTS_RETENTION_DAYS: int = 15
+    PODCASTS_MAX_EPISODE_MB: int = 500
+    # Por segurança, feeds e áudios em endereços locais/privados (localhost, 192.168.x.x…) são recusados:
+    # sem isso, quem cadastra um feed poderia fazer o servidor acessar a sua rede interna.
+    PODCASTS_ALLOW_PRIVATE_HOSTS: bool = False
     # Regra padrão da organização automática (tokens: {Artista} {ArtistaFaixa} {Álbum} {Número} {Título} {Ano} {Gênero} {ext})
     ORGANIZE_TEMPLATE: str = "{Artista}/{Álbum}/{Número} - {Título}.{ext}"
     # Camada 4 de duplicatas (CPU intensiva); precisa de libchromaprint/fpcalc + ffmpeg

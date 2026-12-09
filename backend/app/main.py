@@ -7,8 +7,9 @@ import logging
 from app.api.deps import require_login_for_all
 from app.config import DEFAULT_SECRET_KEY, get_settings, validate_settings
 from app.database import engine, Base
-from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses, musicbrainz, lyrics, credits, queue, stats
+from app.api.routes import health, tracks, scan, stream, auth, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses, musicbrainz, lyrics, credits, queue, stats, podcasts
 from app.services import audit as audit_service
+from app.services import podcasts as podcasts_service
 
 from app.services.errors import DomainError
 from app.services.scan_manager import scan_state
@@ -35,9 +36,11 @@ async def lifespan(app: FastAPI):
             "Nenhum administrador ativo: o usuário mais antigo (%s) foi promovido a admin.", promoted
         )
     stop_retention = audit_service.start_retention_thread()
+    stop_podcasts = podcasts_service.start_scheduler()
     yield
     # Finalização / Shutdown
     stop_retention.set()
+    stop_podcasts.set()
 
 
 # Tudo, exceto /api/health e o login/cadastro, passa por aqui (só exige algo com AUTH_REQUIRED; AUTH_REQUIRED_FOR_CHANGES é checado nas rotas que alteram)
@@ -69,7 +72,7 @@ async def domain_error_handler(_request: Request, exc: DomainError):
 
 
 # Saúde e autenticação são públicas; as demais exigem login quando AUTH_REQUIRED está ligado.
-for _module in (tracks, scan, stream, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses, musicbrainz, lyrics, credits, queue, stats):
+for _module in (tracks, scan, stream, duplicates, albums, suggestions, trash, organize, audit, catalog, now_playing, playlists, users, favorites, licenses, musicbrainz, lyrics, credits, queue, stats, podcasts):
     app.include_router(_module.router, prefix="/api", dependencies=_login)
 
 

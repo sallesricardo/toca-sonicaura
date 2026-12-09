@@ -152,7 +152,7 @@ def build_plan(db: Session, template: str) -> Plan:
             joinedload(models.Track.artista),
             joinedload(models.Track.album).joinedload(models.Album.artista),
         )
-        .filter(models.Track.is_deleted == False, models.Track.is_missing == False)
+        .filter(models.Track.is_deleted == False, models.Track.is_missing == False, models.Track.kind == "music")
         .order_by(models.Track.id)
         .all()
     )

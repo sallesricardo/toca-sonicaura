@@ -13,3 +13,4 @@ export * from "./musicbrainz";
 export * from "./lyrics";
 export * from "./queue";
 export * from "./stats";
+export * from "./podcasts";
