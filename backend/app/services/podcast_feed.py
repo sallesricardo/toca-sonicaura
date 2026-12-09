@@ -6,7 +6,7 @@ from html import unescape
 from typing import List, Optional, Tuple
 
 import feedparser
-import httpx
+import httpx2 as httpx
 
 from app.services import safe_http
 from app.services.errors import Invalid, Unavailable

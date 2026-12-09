@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 
-import httpx
+import httpx2 as httpx
 from sqlalchemy import case, func, update
 from sqlalchemy.orm import Session
 

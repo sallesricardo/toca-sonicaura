@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from typing import Iterator, Optional
 from urllib.parse import urljoin, urlsplit
 
-import httpx
+import httpx2 as httpx
 
 from app.config import get_settings
 from app.services.errors import Invalid

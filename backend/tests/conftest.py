@@ -26,7 +26,7 @@ Base.metadata.create_all(bind=engine)
 
 import shutil  # noqa: E402
 
-import httpx  # noqa: E402
+import httpx2 as httpx  # noqa: E402
 import pytest  # noqa: E402
 
 # O login agora grava um cookie de sessão. Os TestClient dos testes são compartilhados por módulo; se
