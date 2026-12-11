@@ -26,7 +26,8 @@ def heartbeat(
 ):
     """Um dispositivo informa o que está tocando.
 
-    Quando começa uma execução nova (`play_id` inédito, já tocando), grava `track_played` na atividade.
+    Grava `track_played` na atividade (e a reprodução nas estatísticas) uma vez por execução (`play_id`), quando
+    faltam 20 s para a faixa acabar. Faixas com menos de 20 s contam ao começar; com menos de 40 s, aos 20 s.
     """
     track = None
     if payload.track_id is not None:
@@ -39,7 +40,7 @@ def heartbeat(
     name = (payload.device_name or "").strip() or "Dispositivo"
     started = now_playing.beat(
         _owner(user), payload.device_id, name, track.id if track else None, payload.play_id,
-        payload.playing, payload.position, payload.duration,
+        payload.playing, payload.position, payload.duration, track.duracao_segundos if track else None,
     )
     if started and track:
         db.add(models.TrackPlay(user_id=user.id if user else None, track_id=track.id))

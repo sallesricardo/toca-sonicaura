@@ -5,7 +5,7 @@ test.beforeEach(async () => {
   await seed();
 });
 
-test("outro dispositivo vê o que está tocando, e o início da música vai para a Atividade", async ({ page, browser }) => {
+test("outro dispositivo vê o que está tocando, e a reprodução vai para a Atividade", async ({ page, browser }) => {
   await openAndScan(page);
   await page.getByRole("button", { name: /Halo/ }).first().click();
   await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible({ timeout: 15_000 });
@@ -34,11 +34,14 @@ test("outro dispositivo vê o que está tocando, e o início da música vai para
   await expect(phone.getByRole("button", { name: "Tocar", exact: true })).toBeVisible();
   await expect(phone.getByText("Halo").first()).toBeVisible();
 
-  // começar a ouvir foi registrado uma única vez (pausar/retomar não repete)
+  // a reprodução só é registrada perto do fim (faixas de 30–55 s: aos 20 s ou 20 s antes do fim);
+  // avançamos até lá e ela vale uma única vez (pausar/retomar não repete)
   await page.keyboard.press("Space");
   await expect(page.getByRole("button", { name: "Pausar" })).toBeVisible();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowRight"); // +20 s
+  await page.waitForTimeout(6_000); // o player avisa a posição a cada 5 s
   await openSettings(page, "Atividade");
-  await expect(page.locator("li").getByText("Começou a ouvir")).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.locator("li").getByText("Ouviu")).toHaveCount(1, { timeout: 10_000 });
 
   await phoneCtx.close();
 });

@@ -244,7 +244,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `GET` | `/api/artists` | Artistas com total de álbuns e faixas (`q`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/albums` | Álbuns com faixas, duração e capa (`q`, `artista_id`, `sort`, `skip`, `limit`; total em `X-Total-Count`) |
 | `GET` | `/api/stats` | Totais da biblioteca e valores disponíveis para filtros (formatos, gêneros, anos) |
-| `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); uma `play_id` nova grava `track_played` na atividade |
+| `PUT` | `/api/now-playing` | Dispositivo informa o que toca (`device_id`, `track_id`, `play_id`, `playing`, `position`); a reprodução (`track_played` na atividade e a contagem de execuções) é gravada **uma vez por `play_id`, quando faltam 20 s para a faixa acabar**; faixas com menos de 20 s contam ao começar e com menos de 40 s, aos 20 s (a posição vem dos batimentos de 5 s do player) |
 | `GET` | `/api/now-playing` | O que os outros dispositivos tocam agora (`exclude` = seu `device_id`) |
 | `GET` | `/api/auth/media-token` | (para clientes de API; o app web não usa mais, o cookie vale para `<audio>`/`<img>`) Token de escopo restrito (só áudio e capas, só GET) para usar em `?token=` nas URLs de `/api/stream/{id}` e `/api/albums/{id}/cover`, já que `<audio>` e `<img>` não enviam o cabeçalho `Authorization`. Não vale para nenhuma outra rota |
 | `GET` | `/api/favorites/ids` | Ids das favoritas de quem está logado (cada usuário tem as suas) |

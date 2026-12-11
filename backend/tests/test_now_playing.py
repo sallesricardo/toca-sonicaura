@@ -36,10 +36,10 @@ def _track(titulo="Halo", artista="Beyoncé") -> int:
         db.close()
 
 
-def beat(device, track_id, play_id="p1", playing=True, position=10, name="Firefox · Android"):
+def beat(device, track_id, play_id="p1", playing=True, position=10, name="Firefox · Android", duration=200):
     return client.put("/api/now-playing", json={
         "device_id": device, "device_name": name, "track_id": track_id, "play_id": play_id,
-        "playing": playing, "position": position, "duration": 200,
+        "playing": playing, "position": position, "duration": duration,
     })
 
 
@@ -62,22 +62,57 @@ def test_other_device_sees_what_is_playing_and_own_is_excluded():
     assert client.get("/api/now-playing", params={"exclude": phone}).json() == []
 
 
-def test_play_is_audited_once_per_play_id_not_per_heartbeat_or_pause():
+def test_play_is_audited_once_per_play_id_when_20s_remain():
     tag = uuid.uuid4().hex[:6]
-    tid = _track(f"Faixa {tag}")
+    tid = _track(f"Faixa {tag}")  # 200 s: conta a partir dos 180 s
     dev = f"dev-{tag}"
-    beat(dev, tid, "a", playing=False)            # carregada pausada: não conta
+    beat(dev, tid, "a", playing=False, position=185)  # pausada: não conta, mesmo passando do ponto
+    beat(dev, tid, "a", playing=True, position=0)     # começou a tocar: ainda não conta
+    beat(dev, tid, "a", playing=True, position=60)
+    beat(dev, tid, "a", playing=True, position=179)
     assert plays(tag) == []
-    beat(dev, tid, "a", playing=True)             # começou a tocar
-    beat(dev, tid, "a", playing=True, position=15) # batimento
-    beat(dev, tid, "a", playing=False, position=20)  # pausou
-    beat(dev, tid, "a", playing=True, position=20)   # retomou: mesma execução
+    beat(dev, tid, "a", playing=True, position=180)   # faltam 20 s
     assert len(plays(tag)) == 1
-    beat(dev, tid, "b", playing=True, position=0)    # repetir uma / nova execução
+    beat(dev, tid, "a", playing=True, position=190)   # batimentos, pausa e retomada: mesma execução
+    beat(dev, tid, "a", playing=False, position=195)
+    beat(dev, tid, "a", playing=True, position=195)
+    assert len(plays(tag)) == 1
+    beat(dev, tid, "b", playing=True, position=0)     # repetir uma / nova execução: de novo só no fim
+    assert len(plays(tag)) == 1
+    beat(dev, tid, "b", playing=True, position=181)
     assert len(plays(tag)) == 2
     entry = plays(tag)[0]
     assert entry["target"].startswith(f"Faixa {tag} — Beyoncé")
     assert entry["detail"]["track_id"] == tid
+
+
+def test_short_tracks_count_early():
+    tag = uuid.uuid4().hex[:6]
+    tid = _track(f"Curta {tag}")
+    # menos de 20 s: já ao começar
+    beat(f"a-{tag}00", tid, "x", position=0, duration=15)
+    assert len(plays(tag)) == 1
+    # entre 20 e 40 s: aos 20 s de reprodução
+    beat(f"b-{tag}00", tid, "y", position=0, duration=30)
+    beat(f"b-{tag}00", tid, "y", position=19.9, duration=30)
+    assert len(plays(tag)) == 1
+    beat(f"b-{tag}00", tid, "y", position=20, duration=30)
+    assert len(plays(tag)) == 2
+    # 40 s: faltam 20 s aos 20 s
+    beat(f"c-{tag}00", tid, "z", position=19, duration=40)
+    assert len(plays(tag)) == 2
+    beat(f"c-{tag}00", tid, "z", position=20, duration=40)
+    assert len(plays(tag)) == 3
+
+
+def test_unknown_player_duration_falls_back_to_the_track_duration():
+    tag = uuid.uuid4().hex[:6]
+    tid = _track(f"Sem duração {tag}")  # 200 s no cadastro
+    dev = f"dev-{tag}00"
+    client.put("/api/now-playing", json={"device_id": dev, "track_id": tid, "play_id": "p", "playing": True, "position": 100})
+    assert plays(tag) == []
+    client.put("/api/now-playing", json={"device_id": dev, "track_id": tid, "play_id": "p", "playing": True, "position": 181})
+    assert len(plays(tag)) == 1
 
 
 def test_unknown_or_deleted_track_is_not_listed_or_audited():
