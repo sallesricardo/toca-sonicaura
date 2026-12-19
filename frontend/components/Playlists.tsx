@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { formatTime, type Track } from "@/lib/api";
+import { formatBytes, formatTime, type Track } from "@/lib/api";
 import {
   createPlaylist,
   deletePlaylist,
@@ -14,6 +14,7 @@ import {
   type PlaylistSummary,
 } from "@/lib/playlists";
 import Cover from "./Cover";
+import ExportPlaylistDialog from "./ExportPlaylistDialog";
 import FavoriteButton from "./FavoriteButton";
 
 type Props = {
@@ -24,6 +25,8 @@ type Props = {
   playing: boolean;
   onPlay: (track: Track, queue: Track[]) => void;
   onEnqueue: (tracks: Track[]) => void;
+  /** Exportar para uma pasta do servidor (administradores) */
+  canManage: boolean;
   favorites: Set<number> | null;
   onToggleFavorite: (trackId: number) => void;
   onNotice: (kind: "ok" | "error", text: string) => void;
@@ -38,10 +41,16 @@ function duration(seconds: number): string {
   return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 }
 
-export default function Playlists({ version, active, currentId, playing, onPlay, onEnqueue, favorites, onToggleFavorite, onNotice, onChanged }: Props) {
+/** "3 faixa(s) · 1 h 12 min · 340 MB" */
+function totals(p: { total_faixas: number; duracao_total: number; tamanho_total: number }): string {
+  return `${p.total_faixas} faixa(s)${p.total_faixas ? ` · ${duration(p.duracao_total)} · ${formatBytes(p.tamanho_total)}` : ""}`;
+}
+
+export default function Playlists({ version, active, currentId, playing, onPlay, onEnqueue, canManage, favorites, onToggleFavorite, onNotice, onChanged }: Props) {
   const [lists, setLists] = useState<PlaylistSummary[] | null>(null);
   const [openId, setOpenId] = useState<number | null>(null);
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,8 +134,8 @@ export default function Playlists({ version, active, currentId, playing, onPlay,
           {renaming === null ? (
             <>
               <h2 className="text-lg font-semibold">{detail.nome}</h2>
-              <span className="text-xs text-zinc-500">
-                {detail.total_faixas} faixa(s) · {duration(detail.duracao_total)}
+              <span className="text-xs text-zinc-500" data-testid="playlist-totals">
+                {totals(detail)}
               </span>
             </>
           ) : (
@@ -162,6 +171,11 @@ export default function Playlists({ version, active, currentId, playing, onPlay,
             <button disabled={!tracks.length} onClick={() => { onEnqueue(tracks); onNotice("ok", `${tracks.length} faixa(s) adicionadas à fila.`); }} className={btn}>
               Adicionar à fila
             </button>
+            {canManage && (
+              <button disabled={!tracks.length} onClick={() => setExporting(true)} className={btn}>
+                Exportar…
+              </button>
+            )}
             <button onClick={() => setRenaming(detail.nome)} className={btn}>Renomear</button>
             <button
               onClick={() => {
@@ -178,6 +192,8 @@ export default function Playlists({ version, active, currentId, playing, onPlay,
             </button>
           </span>
         </div>
+
+        {exporting && <ExportPlaylistDialog playlist={detail} onClose={() => setExporting(false)} />}
 
         {detail.itens.length === 0 ? (
           <p className="py-8 text-center text-sm text-zinc-500">
@@ -256,7 +272,7 @@ export default function Playlists({ version, active, currentId, playing, onPlay,
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{p.nome}</span>
                   <span className="block text-xs text-zinc-500">
-                    {p.total_faixas} faixa(s){p.total_faixas ? ` · ${duration(p.duracao_total)}` : ""}
+                    {totals(p)}
                   </span>
                 </span>
               </button>

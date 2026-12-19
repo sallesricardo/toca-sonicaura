@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional, List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.track import TrackRead
 
 
@@ -20,6 +20,7 @@ class PlaylistSummary(BaseModel):
     descricao: Optional[str] = None
     total_faixas: int = 0
     duracao_total: float = 0
+    tamanho_total: int = 0  # soma dos arquivos, em bytes
     capa_album_id: Optional[int] = None  # álbum da primeira faixa que tem capa
     updated_at: datetime
 
@@ -46,3 +47,38 @@ class PlaylistAddResult(BaseModel):
 
 class PlaylistOrder(BaseModel):
     entry_ids: List[int]
+
+
+class PlaylistExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    subpasta: Optional[str] = Field(None, max_length=200, description="Subpasta dentro de EXPORT_DIR (padrão: nome da playlist)")
+    numerar: bool = True  # «01 - Artista - Título.ext»: mantém a ordem em aparelhos que listam por nome
+    m3u: bool = True  # cria também um arquivo .m3u8 com a ordem
+
+
+class ExportInfo(BaseModel):
+    raiz: str
+    existe: bool
+    livre_bytes: Optional[int] = None
+    subpastas: List[str] = []
+
+
+class ExportJobRead(BaseModel):
+    id: str
+    playlist_id: int
+    playlist_nome: str
+    destino: str
+    state: str  # running | completed | failed | cancelled
+    total: int
+    processed: int
+    copiadas: int
+    ignoradas: int  # já estavam lá com o mesmo tamanho
+    bytes_copiados: int
+    bytes_total: int  # o que precisava ser copiado quando começou
+    arquivo_atual: Optional[str] = None
+    erros: List[str] = []
+    erro_fatal: Optional[str] = None
+    m3u: Optional[str] = None
+    started_at: datetime
+    finished_at: Optional[datetime] = None

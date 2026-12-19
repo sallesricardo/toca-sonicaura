@@ -4,18 +4,22 @@ from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from app import models
-from app.api.deps import client_ip, require_user_if_protected
+from app.api.deps import client_ip, permission_if_protected, require_user_if_protected
 from app.database import get_db
 from app.schemas import (
+    ExportInfo,
+    ExportJobRead,
     PlaylistAddResult,
     PlaylistAddTracks,
     PlaylistCreate,
     PlaylistDetail,
+    PlaylistExportRequest,
     PlaylistOrder,
     PlaylistSummary,
     PlaylistUpdate,
 )
-from app.services import audit
+from app.services import audit, playlist_export
+from app.services.permissions import LIBRARY_MANAGE
 from app.services import playlists as svc
 
 router = APIRouter(prefix="/playlists", tags=["playlists"])
@@ -41,6 +45,46 @@ def create_playlist(
     pl = svc.create_playlist(db, payload)
     audit.record(db, "playlist_created", username=_who(user), target=pl.nome, ip=client_ip(request))
     return svc.summaries(db, [pl])[0]
+
+
+_export_perm = permission_if_protected(LIBRARY_MANAGE)
+
+
+@router.get("/export-info", response_model=ExportInfo)
+def export_info(_user: Optional[models.User] = Depends(_export_perm)):
+    """Pasta raiz das exportações (EXPORT_DIR), espaço livre e as pastas que já existem nela."""
+    return playlist_export.info()
+
+
+@router.get("/exports/{job_id}", response_model=ExportJobRead)
+def export_status(job_id: str, _user: Optional[models.User] = Depends(_export_perm)):
+    """Progresso de uma exportação (consulte de tempos em tempos até `state` deixar de ser `running`)."""
+    return playlist_export.snapshot(playlist_export.get_job(job_id))
+
+
+@router.post("/exports/{job_id}/cancel", status_code=204)
+def export_cancel(job_id: str, _user: Optional[models.User] = Depends(_export_perm)):
+    """Para a exportação depois do arquivo atual; o que já foi copiado fica."""
+    playlist_export.cancel_job(job_id)
+    return Response(status_code=204)
+
+
+@router.post("/{playlist_id}/export", response_model=ExportJobRead, status_code=202)
+def export_playlist(
+    playlist_id: int,
+    payload: PlaylistExportRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(_export_perm),
+):
+    """Copia os arquivos da playlist para uma subpasta de EXPORT_DIR (em segundo plano; veja `/exports/{id}`)."""
+    pl = svc.get_playlist(db, playlist_id)
+    job = playlist_export.start_export(db, pl, payload.subpasta, payload.numerar, payload.m3u)
+    audit.record(
+        db, "playlist_exported", username=_who(user), target=pl.nome,
+        detail={"faixas": job.total, "destino": job.destino}, ip=client_ip(request),
+    )
+    return playlist_export.snapshot(job)
 
 
 @router.get("/{playlist_id}", response_model=PlaylistDetail)

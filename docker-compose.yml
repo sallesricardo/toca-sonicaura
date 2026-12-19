@@ -17,6 +17,8 @@ services:
       - ${MUSIC_HOST_DIR:-./musicas}:/app/musicas
       - ./data/backend:/app/data
       - ./data/trash:/app/trash
+      # Exportar playlists para um pendrive: monte-o dentro de data/export (a pasta aparece na tela de exportação)
+      # - /media/pendrive:/app/data/export/pendrive
 
   frontend:
     build:

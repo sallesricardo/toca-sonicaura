@@ -38,7 +38,7 @@ def reset_database() -> None:
 
 
 def reset_files(settings) -> None:
-    for d in (settings.MUSIC_DIR, settings.TRASH_DIR, settings.COVERS_DIR, settings.PODCASTS_DIR):
+    for d in (settings.MUSIC_DIR, settings.TRASH_DIR, settings.COVERS_DIR, settings.PODCASTS_DIR, settings.EXPORT_DIR):
         shutil.rmtree(d, ignore_errors=True)
     os.makedirs(settings.MUSIC_DIR, exist_ok=True)
 

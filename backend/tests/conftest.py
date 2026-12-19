@@ -7,6 +7,7 @@ _tmp = tempfile.mkdtemp(prefix="sonicaura-tests-")
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{os.path.join(_tmp, 'test.db')}"
 os.environ["MUSIC_DIR"] = os.path.join(_tmp, "musicas")
 os.environ["TRASH_DIR"] = os.path.join(_tmp, "trash")
+os.environ["EXPORT_DIR"] = os.path.join(_tmp, "export")
 os.environ["COVERS_DIR"] = os.path.join(_tmp, "covers")
 os.environ["PODCASTS_DIR"] = os.path.join(_tmp, "podcasts")
 os.environ["PODCASTS_ENABLED"] = "false"  # sem checagem automática em segundo plano nos testes

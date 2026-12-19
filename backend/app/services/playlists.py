@@ -41,15 +41,20 @@ def _ensure_unique(db: Session, nome: str, ignore_id: Optional[int] = None) -> s
 def summaries(db: Session, playlists: List[models.Playlist]) -> List[PlaylistSummary]:
     ids = [p.id for p in playlists]
     stats: Dict[int, tuple] = {}
+    sizes: Dict[int, int] = {}
     covers: Dict[int, int] = {}
     if ids:
-        for pid, n, dur in (
-            db.query(models.PlaylistTrack.playlist_id, func.count(models.PlaylistTrack.id), func.coalesce(func.sum(models.Track.duracao_segundos), 0))
+        for pid, n, dur, size in (
+            db.query(
+                models.PlaylistTrack.playlist_id, func.count(models.PlaylistTrack.id),
+                func.coalesce(func.sum(models.Track.duracao_segundos), 0), func.coalesce(func.sum(models.Track.tamanho_bytes), 0),
+            )
             .join(models.Track, models.Track.id == models.PlaylistTrack.track_id)
             .filter(models.PlaylistTrack.playlist_id.in_(ids), *_visible)
             .group_by(models.PlaylistTrack.playlist_id)
         ):
             stats[pid] = (n, float(dur or 0))
+            sizes[pid] = int(size or 0)
         for pid, album_id in (
             db.query(models.PlaylistTrack.playlist_id, models.Track.album_id)
             .join(models.Track, models.Track.id == models.PlaylistTrack.track_id)
@@ -62,7 +67,7 @@ def summaries(db: Session, playlists: List[models.Playlist]) -> List[PlaylistSum
         PlaylistSummary(
             id=p.id, nome=p.nome, descricao=p.descricao, updated_at=p.updated_at,
             total_faixas=stats.get(p.id, (0, 0))[0], duracao_total=round(stats.get(p.id, (0, 0))[1], 1),
-            capa_album_id=covers.get(p.id),
+            tamanho_total=sizes.get(p.id, 0), capa_album_id=covers.get(p.id),
         )
         for p in playlists
     ]

@@ -80,7 +80,7 @@ def test_add_keeps_order_skips_duplicates_and_invalid_ids():
     r = client.post(f"/api/playlists/{pl['id']}/tracks", json={"track_ids": [a], "skip_existing": False})
     assert r.json()["added"] == 1 and len(_titles(pl["id"])) == 4
     s = next(p for p in client.get("/api/playlists").json() if p["id"] == pl["id"])
-    assert s["total_faixas"] == 4 and s["duracao_total"] == 240
+    assert s["total_faixas"] == 4 and s["duracao_total"] == 240 and s["tamanho_total"] == 4  # 4 entradas de 1 byte
 
 
 def test_remove_and_reorder():

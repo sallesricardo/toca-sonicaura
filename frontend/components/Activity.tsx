@@ -30,6 +30,7 @@ const LABELS: Record<string, string> = {
   user_created: "Usuário criado",
   user_updated: "Usuário alterado",
   user_deleted: "Usuário excluído",
+  playlist_exported: "Playlist exportada",
   playlist_created: "Playlist criada",
   playlist_updated: "Playlist alterada",
   playlist_deleted: "Playlist apagada",

@@ -45,7 +45,7 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 - [x] Frontend SPA completa em Next.js (React + TypeScript), responsiva:
   - **Tela de login antes de tudo**: sem sessão nada do app é montado e a API devolve 401. Sessão expirada ou conta desativada levam de volta ao login.
   - **Favoritas**: coração em cada faixa, no player e nas playlists, atalho **F**, e a aba **Favoritas** (depois de Playlists) só com as suas faixas. Cada usuário tem as suas (`?favoritas=true` em `GET /api/tracks`).
-  - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila.
+  - Playlists: aba própria; "Adicionar à playlist" em cada faixa e nas seleções da biblioteca; "Salvar como playlist" na fila. A lista e o cabeçalho mostram **faixas · duração · tamanho total**. **Exportar…** (administradores) copia os arquivos para uma subpasta de `EXPORT_DIR` no servidor, por exemplo um pendrive montado ali: em segundo plano, com barra de progresso e cancelamento, nomes `01 - Artista - Título.ext` (a ordem da playlist vale em aparelhos que listam por nome, caracteres proibidos no FAT são trocados), arquivo `.m3u8` opcional, verificação de espaço livre antes de começar, e repetir a exportação só copia o que falta (mesmo nome e tamanho = pulado; nada é apagado). Uma exportação por vez; a pessoa só escolhe a subpasta (nunca um caminho livre do servidor).
   - Tocando em outro dispositivo (ex.: o celular) aparece numa faixa acima do player, com "Continuar aqui".
   - Player: título da aba com música e artista, controles na tela de bloqueio (Media Session) e avanço automático feito no próprio evento de fim da faixa (funciona com a tela bloqueada).
   - Biblioteca com visões **Faixas / Artistas / Álbuns**, busca sem acentos (coluna normalizada no banco), filtros (gênero, ano, formato), ordenação e "Carregar mais".
@@ -186,6 +186,7 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `DATABASE_URL` | `sqlite:///./data/catalog.db` | String de conexão SQLAlchemy. Para PostgreSQL use, por exemplo, `postgresql+psycopg://usuario:senha@host:5432/banco` e rode `alembic upgrade head` (o driver, psycopg 3, já vem nas dependências; `postgresql://` e `postgres://` também funcionam e são convertidos para `+psycopg`). |
 | `MUSIC_DIR` | `./musicas` | Diretório raiz da sua biblioteca de músicas. |
 | `TRASH_DIR` | `./trash` | Diretório da lixeira intermediária. |
+| `EXPORT_DIR` | `./data/export` | Raiz das exportações de playlist. Para copiar para um pendrive, monte-o dentro dela (no Docker, um volume como `/media/pendrive:/app/data/export/pendrive`) ou aponte `EXPORT_DIR` para o ponto de montagem. Só subpastas dela podem ser usadas como destino. |
 | `COVERS_DIR` | `./data/covers` | Diretório de cache para capas extraídas. |
 | `PORT` | `8000` | Porta do servidor backend. |
 | `DEBUG` | `false` | Ativa recarregamento automático e logs detalhados. |
@@ -251,7 +252,10 @@ O workflow `.github/workflows/ci.yml` roda tudo isso a cada push/PR: backend em 
 | `PUT` / `DELETE` | `/api/favorites/{track_id}` | Marca / desmarca como favorita (repetir não faz mal) |
 | `GET` / `POST` | `/api/users` | Só admin: lista (com `last_activity`, a última ação no log de atividade) e cria usuários (`username`, `password` ≥ 8, `role` = `admin` ou `user`) |
 | `PATCH` / `DELETE` | `/api/users/{id}` | Só admin: muda `role`, `is_active` ou `password`; exclui. Sempre precisa restar um admin ativo |
-| `GET` | `/api/playlists` | Playlists com total de faixas, duração e capa |
+| `GET` | `/api/playlists` | Playlists com total de faixas, duração, **tamanho total** (bytes) e capa |
+| `GET` | `/api/playlists/export-info` | (permissão de biblioteca) raiz das exportações (`EXPORT_DIR`), espaço livre e as pastas que já existem nela |
+| `POST` | `/api/playlists/{id}/export` | (permissão de biblioteca) copia a playlist para `EXPORT_DIR/<subpasta>` em segundo plano (`{subpasta, numerar, m3u}`); `409` se faltar espaço ou já houver exportação rodando; devolve o job (202) |
+| `GET` / `POST` | `/api/playlists/exports/{job_id}` / `…/cancel` | Progresso (`state`, `processed/total`, `copiadas`, `ignoradas`, `erros`) / cancela depois do arquivo atual |
 | `POST` | `/api/playlists` | Cria (`nome` único, `descricao`) |
 | `GET` / `PATCH` / `DELETE` | `/api/playlists/{id}` | Abre (faixas em ordem), renomeia ou apaga (as músicas ficam na biblioteca) |
 | `POST` | `/api/playlists/{id}/tracks` | Acrescenta `track_ids` ao final (ignora repetidas, a menos que `skip_existing=false`) |

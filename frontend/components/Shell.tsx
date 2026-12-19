@@ -302,6 +302,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
             playing={playing}
             onPlay={pq.play}
             onEnqueue={pq.enqueue}
+            canManage={me?.role === "admin" || !health.authRequired}
             favorites={favorites}
             onToggleFavorite={toggleFavorite}
             onNotice={notify}

@@ -6,6 +6,8 @@ export type PlaylistSummary = {
   descricao: string | null;
   total_faixas: number;
   duracao_total: number;
+  /** soma dos arquivos, em bytes */
+  tamanho_total: number;
   capa_album_id: number | null;
   updated_at: string;
 };
@@ -67,4 +69,50 @@ export async function removeFromPlaylist(id: number, entryId: number): Promise<v
 export async function reorderPlaylist(id: number, entryIds: number[]): Promise<void> {
   const res = await apiFetch(`/api/playlists/${id}/order`, { method: "PUT", headers: json, body: JSON.stringify({ entry_ids: entryIds }) });
   if (!res.ok) return fail(res, "Falha ao reordenar");
+}
+
+export type ExportInfo = { raiz: string; existe: boolean; livre_bytes: number | null; subpastas: string[] };
+export type ExportJob = {
+  id: string;
+  playlist_id: number;
+  playlist_nome: string;
+  destino: string;
+  state: "running" | "completed" | "failed" | "cancelled";
+  total: number;
+  processed: number;
+  copiadas: number;
+  /** já estavam no destino com o mesmo tamanho */
+  ignoradas: number;
+  bytes_copiados: number;
+  bytes_total: number;
+  arquivo_atual: string | null;
+  erros: string[];
+  erro_fatal: string | null;
+  m3u: string | null;
+};
+
+export async function fetchExportInfo(signal?: AbortSignal): Promise<ExportInfo> {
+  const res = await apiFetch("/api/playlists/export-info", { signal, cache: "no-store" });
+  if (!res.ok) return fail(res, "Falha ao consultar a pasta de exportação");
+  return res.json();
+}
+
+export async function startExport(
+  id: number,
+  opts: { subpasta: string; numerar: boolean; m3u: boolean },
+): Promise<ExportJob> {
+  const res = await apiFetch(`/api/playlists/${id}/export`, { method: "POST", headers: json, body: JSON.stringify(opts) });
+  if (!res.ok) return fail(res, "Não foi possível iniciar a exportação");
+  return res.json();
+}
+
+export async function fetchExportJob(jobId: string, signal?: AbortSignal): Promise<ExportJob> {
+  const res = await apiFetch(`/api/playlists/exports/${jobId}`, { signal, cache: "no-store", silent: true });
+  if (!res.ok) return fail(res, "Falha ao consultar a exportação");
+  return res.json();
+}
+
+export async function cancelExport(jobId: string): Promise<void> {
+  const res = await apiFetch(`/api/playlists/exports/${jobId}/cancel`, { method: "POST" });
+  if (!res.ok) return fail(res, "Falha ao cancelar a exportação");
 }

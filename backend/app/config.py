@@ -26,6 +26,9 @@ class Settings(BaseSettings):
         return url
     MUSIC_DIR: str = "./musicas"
     TRASH_DIR: str = "./trash"
+    # Raiz das exportações de playlist (cópia dos arquivos para uma pasta). A pessoa escolhe só uma subpasta
+    # dentro dela; para copiar para um pendrive, monte-o aqui (ou aponte EXPORT_DIR para o ponto de montagem).
+    EXPORT_DIR: str = "./data/export"
     COVERS_DIR: str = "./data/covers"
     PORT: int = 8000
     # Podcasts: onde os episódios baixados ficam (fora do MUSIC_DIR, para o scan e a organização
