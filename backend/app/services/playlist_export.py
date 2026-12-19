@@ -5,23 +5,29 @@ Nomes: «NN - Artista - Título.ext» (o número mantém a ordem da playlist em 
 opcionalmente, um .m3u8. Arquivos que já existem no destino com o mesmo nome e tamanho são pulados, então
 repetir a exportação só completa o que falta; nada é apagado (um arquivo de mesmo nome e tamanho diferente é
 substituído). Os nomes seguem as regras do FAT/exFAT.
+
+Conversão (opcional): FLAC, WAV, OGG, M4A etc. viram MP3 (libmp3lame, ID3v2.3, com tags e capa) na qualidade
+escolhida; MP3 é copiado como está, para não perder qualidade recodificando. Só a cópia é convertida: a
+biblioteca não é tocada. Como o tamanho do MP3 gerado não é previsível, um arquivo convertido conta como "já
+existe" se estiver no destino e for mais novo que o original.
 """
 import errno
 import logging
 import os
 import shutil
+import subprocess
 import threading
 import uuid
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from sqlalchemy.orm import Session, joinedload
 
 from app import models
 from app.config import get_settings
-from app.services.errors import Conflict, Invalid, NotFound
+from app.services.errors import Conflict, Invalid, NotFound, Unavailable
 from app.services.organizer import sanitize_segment
 from app.services.trash import resolve_track_path
 
@@ -29,6 +35,13 @@ log = logging.getLogger(__name__)
 MAX_ERRORS = 50
 JOBS_KEPT = 10
 _NAME_LIMIT = 150  # FAT/exFAT aceitam 255; deixamos folga
+CONVERT_TIMEOUT = 600  # segundos por arquivo
+# qualidade -> (argumentos do libmp3lame, kbps médios usados na estimativa de tamanho)
+QUALITIES: Dict[str, tuple] = {
+    "128": (["-b:a", "128k"], 128), "192": (["-b:a", "192k"], 192), "256": (["-b:a", "256k"], 256),
+    "320": (["-b:a", "320k"], 320), "v0": (["-q:a", "0"], 245),
+}
+DEFAULT_QUALITY = "256"
 
 
 def export_root() -> str:
@@ -80,6 +93,8 @@ class _Plan:
     track: models.Track
     source: str
     filename: str
+    convert: bool = False
+    tags: Dict[str, str] = field(default_factory=dict)  # lidas no planejamento: a thread não tem sessão
 
 
 @dataclass
@@ -94,6 +109,8 @@ class ExportJob:
     processed: int = 0
     copiadas: int = 0
     ignoradas: int = 0
+    convertidas: int = 0  # das copiadas, quantas foram convertidas para MP3
+    qualidade: Optional[str] = None  # qualidade do MP3 quando há conversão
     bytes_copiados: int = 0
     arquivo_atual: Optional[str] = None
     erros: List[str] = field(default_factory=list)
@@ -152,8 +169,21 @@ def _filename(index: int, width: int, track: models.Track, ext: str, numerar: bo
     return name
 
 
+def ffmpeg_path() -> Optional[str]:
+    return shutil.which("ffmpeg")
+
+
+def estimate_converted_size(track: models.Track, source_size: int, quality: str) -> int:
+    """Tamanho aproximado do MP3 gerado: duração × kbps (sem duração, 40% do original)."""
+    kbps = QUALITIES[quality][1]
+    if track.duracao_segundos:
+        return int(track.duracao_segundos * kbps * 125)
+    return int(source_size * 0.4)
+
+
 def start_export(
-    db: Session, playlist: models.Playlist, subpasta: Optional[str], numerar: bool = True, m3u: bool = True
+    db: Session, playlist: models.Playlist, subpasta: Optional[str], numerar: bool = True, m3u: bool = True,
+    converter: bool = False, qualidade: str = DEFAULT_QUALITY,
 ) -> ExportJob:
     """Valida e inicia. Erros previsíveis (pasta inválida, sem espaço, outra exportação rodando) saem aqui."""
     entries = (
@@ -166,6 +196,10 @@ def start_export(
     )
     if not entries:
         raise Invalid("A playlist está vazia.")
+    if qualidade not in QUALITIES:
+        raise Invalid("Qualidade inválida.")
+    if converter and not ffmpeg_path():
+        raise Unavailable("A conversão para MP3 precisa do ffmpeg instalado no servidor.")
     dest = resolve_destination(subpasta, sanitize_segment(playlist.nome, "Playlist"))
 
     width = max(2, len(str(len(entries))))
@@ -174,15 +208,16 @@ def start_export(
     for i, e in enumerate(entries, 1):
         src = resolve_track_path(e.track)
         ext = os.path.splitext(src)[1].lstrip(".").lower() or "mp3"
-        plans.append(_Plan(i, e.track, src, _filename(i, width, e.track, ext, numerar, used)))
+        convert = converter and ext != "mp3"
+        plans.append(_Plan(i, e.track, src, _filename(i, width, e.track, "mp3" if convert else ext, numerar, used), convert,
+                           _catalog_tags(e.track) if convert else {}))
 
-    # espaço: só o que ainda não está lá com o mesmo tamanho
+    # espaço: só o que ainda não está lá (mesmo tamanho; convertidos: mais novos que o original)
     need = 0
     for p in plans:
         size = _size(p.source)
-        target = os.path.join(dest, p.filename)
-        if size is not None and not (os.path.isfile(target) and os.path.getsize(target) == size):
-            need += size
+        if size is not None and not _already_there(p, os.path.join(dest, p.filename), size):
+            need += estimate_converted_size(p.track, size, qualidade) if p.convert else size
     try:
         os.makedirs(dest, exist_ok=True)
         free = shutil.disk_usage(dest).free
@@ -196,7 +231,7 @@ def start_export(
             raise Conflict("Já existe uma exportação em andamento. Aguarde ou cancele.")
         job = ExportJob(
             id=uuid.uuid4().hex, playlist_id=playlist.id, playlist_nome=playlist.nome, destino=dest,
-            total=len(plans), bytes_total=need,
+            total=len(plans), bytes_total=need, qualidade=qualidade if converter else None,
         )
         _jobs[job.id] = job
         while len(_jobs) > JOBS_KEPT:
@@ -204,6 +239,14 @@ def start_export(
     m3u_name = f"{sanitize_segment(playlist.nome, 'Playlist')}.m3u8" if m3u else None
     _spawn(_run, job, plans, m3u_name)
     return job
+
+
+def _already_there(plan: _Plan, target: str, source_size: int) -> bool:
+    if not os.path.isfile(target):
+        return False
+    if plan.convert:
+        return os.path.getsize(target) > 0 and os.path.getmtime(target) >= os.path.getmtime(plan.source)
+    return os.path.getsize(target) == source_size
 
 
 def _size(path: str) -> Optional[int]:
@@ -230,22 +273,30 @@ def _run(job: ExportJob, plans: List[_Plan], m3u_name: Optional[str]) -> None:
             size = _size(plan.source)
             if size is None:
                 _note(job, f"{plan.track.titulo}: arquivo de origem não encontrado.")
-            elif os.path.isfile(target) and os.path.getsize(target) == size:
+            elif _already_there(plan, target, size):
                 job.ignoradas += 1
                 present.append(plan)
             else:
                 part = target + ".part"
                 try:
-                    shutil.copyfile(plan.source, part)
+                    if plan.convert:
+                        if not _convert(job, plan, part):
+                            break  # cancelado no meio da conversão
+                        job.convertidas += 1
+                    else:
+                        shutil.copyfile(plan.source, part)
                     os.replace(part, target)
                     job.copiadas += 1
-                    job.bytes_copiados += size
+                    job.bytes_copiados += os.path.getsize(target)
                     present.append(plan)
                 except OSError as exc:
                     _discard(part)
                     if exc.errno == errno.ENOSPC:
                         raise Conflict("O destino ficou sem espaço.") from exc
                     _note(job, f"{plan.filename}: {exc.strerror or exc}")
+                except _ConvertError as exc:
+                    _discard(part)
+                    _note(job, f"{plan.filename}: {exc}")
             job.processed += 1
         if job.state == "running":
             if m3u_name and present:
@@ -258,6 +309,65 @@ def _run(job: ExportJob, plans: List[_Plan], m3u_name: Optional[str]) -> None:
     finally:
         job.arquivo_atual = None
         job.finished_at = datetime.now(timezone.utc)
+
+
+class _ConvertError(Exception):
+    pass
+
+
+def _convert(job: ExportJob, plan: _Plan, part: str) -> bool:
+    """Converte para MP3 em `part`. False se foi cancelado (o ffmpeg é interrompido e o parcial apagado).
+    Tenta com a capa embutida e, se o ffmpeg recusar a imagem, de novo só com o áudio."""
+    args, _kbps = QUALITIES[job.qualidade or DEFAULT_QUALITY]
+    last = ""
+    for with_cover in (True, False):
+        cmd = [ffmpeg_path() or "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", plan.source, "-map", "0:a:0"]
+        if with_cover:
+            cmd += ["-map", "0:v:0?", "-c:v", "copy", "-disposition:v", "attached_pic"]
+        cmd += ["-map_metadata", "0"]
+        for key, value in plan.tags.items():  # o catálogo manda (arquivos sem tags ficam com título)
+            cmd += ["-metadata", f"{key}={value}"]
+        cmd += ["-c:a", "libmp3lame", *args, "-id3v2_version", "3", "-f", "mp3", part]
+        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        waited = 0.0
+        while True:
+            try:
+                _out, err = proc.communicate(timeout=0.5)
+                break
+            except subprocess.TimeoutExpired:
+                waited += 0.5
+                if job.cancel.is_set() or waited > CONVERT_TIMEOUT:
+                    proc.kill()
+                    proc.communicate()
+                    _discard(part)
+                    if job.cancel.is_set():
+                        job.state = "cancelled"
+                        return False
+                    raise _ConvertError("a conversão demorou demais")
+        if proc.returncode == 0:
+            return True
+        last = (err or "").strip().splitlines()[-1] if (err or "").strip() else f"ffmpeg saiu com código {proc.returncode}"
+        _discard(part)
+        if "No space left" in (err or ""):
+            raise OSError(errno.ENOSPC, "No space left on device")
+    raise _ConvertError(last[:200])
+
+
+def _catalog_tags(track: models.Track) -> Dict[str, str]:
+    tags = {"title": track.titulo}
+    if track.artista:
+        tags["artist"] = track.artista.nome
+    if track.album:
+        tags["album"] = track.album.titulo
+        if track.album.artista:
+            tags["album_artist"] = track.album.artista.nome
+    if track.numero_faixa:
+        tags["track"] = str(track.numero_faixa)
+    if track.genero:
+        tags["genre"] = track.genero
+    if track.ano:
+        tags["date"] = str(track.ano)
+    return {k: v.replace("\n", " ") for k, v in tags.items()}
 
 
 def _discard(path: str) -> None:

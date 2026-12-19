@@ -53,6 +53,7 @@ services:
       - ./data/backend:/app/data
       - ./data/trash:/app/trash
       - ./data/secret_key:/app/secret_key
+      - ./exports:/app/data/export
 
   frontend:
     build:

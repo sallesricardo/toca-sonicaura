@@ -55,6 +55,8 @@ class PlaylistExportRequest(BaseModel):
     subpasta: Optional[str] = Field(None, max_length=200, description="Subpasta dentro de EXPORT_DIR (padrão: nome da playlist)")
     numerar: bool = True  # «01 - Artista - Título.ext»: mantém a ordem em aparelhos que listam por nome
     m3u: bool = True  # cria também um arquivo .m3u8 com a ordem
+    converter: bool = False  # converte para MP3 o que não for MP3 (os originais não mudam)
+    qualidade: str = Field("256", pattern=r"^(128|192|256|320|v0)$", description="kbps do MP3, ou v0 (VBR)")
 
 
 class ExportInfo(BaseModel):
@@ -74,6 +76,8 @@ class ExportJobRead(BaseModel):
     processed: int
     copiadas: int
     ignoradas: int  # já estavam lá com o mesmo tamanho
+    convertidas: int = 0  # das copiadas, quantas foram convertidas para MP3
+    qualidade: Optional[str] = None
     bytes_copiados: int
     bytes_total: int  # o que precisava ser copiado quando começou
     arquivo_atual: Optional[str] = None

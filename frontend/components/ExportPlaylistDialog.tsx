@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { formatBytes } from "@/lib/api";
 import {
   cancelExport,
+  estimateExport,
   fetchExportInfo,
   fetchExportJob,
+  QUALIDADES,
   startExport,
   type ExportInfo,
   type ExportJob,
@@ -22,6 +24,8 @@ export default function ExportPlaylistDialog({ playlist, onClose }: { playlist: 
   const [subpasta, setSubpasta] = useState(playlist.nome);
   const [numerar, setNumerar] = useState(true);
   const [m3u, setM3u] = useState(true);
+  const [converter, setConverter] = useState(false);
+  const [qualidade, setQualidade] = useState("256");
   const [job, setJob] = useState<ExportJob | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +58,7 @@ export default function ExportPlaylistDialog({ playlist, onClose }: { playlist: 
     setStarting(true);
     setError(null);
     try {
-      setJob(await startExport(playlist.id, { subpasta, numerar, m3u }));
+      setJob(await startExport(playlist.id, { subpasta, numerar, m3u, converter, qualidade }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Falha ao exportar.");
     } finally {
@@ -71,7 +75,9 @@ export default function ExportPlaylistDialog({ playlist, onClose }: { playlist: 
     }
   }
 
-  const tooBig = info?.livre_bytes != null && playlist.tamanho_total > info.livre_bytes;
+  const est = estimateExport(playlist.itens, converter, qualidade);
+  const needed = converter ? est.bytes : playlist.tamanho_total;
+  const tooBig = info?.livre_bytes != null && needed > info.livre_bytes;
   const done = job && job.state !== "running";
 
   return (
@@ -119,6 +125,28 @@ export default function ExportPlaylistDialog({ playlist, onClose }: { playlist: 
               </datalist>
               <p className="mt-1 text-xs text-zinc-500">Use «/» para subpastas. Arquivos que já estiverem lá (mesmo nome e tamanho) são pulados.</p>
             </div>
+            <div className="grid gap-2 rounded-md border border-white/10 p-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={converter} onChange={(e) => setConverter(e.target.checked)} />
+                Converter para MP3 (só o que não é MP3)
+              </label>
+              {converter && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="expl-q" className="text-xs text-zinc-400">Qualidade</label>
+                    <select id="expl-q" className={`${field} !w-auto`} value={qualidade} onChange={(e) => setQualidade(e.target.value)}>
+                      {QUALIDADES.map((q) => <option key={q.valor} value={q.valor}>{q.rotulo}</option>)}
+                    </select>
+                  </div>
+                  <p className="text-xs text-zinc-400" data-testid="export-estimate">
+                    {est.convertidas > 0
+                      ? `${est.convertidas} faixa(s) serão convertidas; tamanho estimado: ${formatBytes(est.bytes)}.`
+                      : "Todas as faixas já são MP3: serão apenas copiadas."}
+                    {" "}A conversão é só na cópia: a biblioteca não muda. Demora mais que copiar.
+                  </p>
+                </>
+              )}
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={numerar} onChange={(e) => setNumerar(e.target.checked)} />
               Numerar os arquivos na ordem da playlist (01 - Artista - Título)
@@ -147,13 +175,14 @@ export default function ExportPlaylistDialog({ playlist, onClose }: { playlist: 
               className="h-2 w-full overflow-hidden rounded [&::-moz-progress-bar]:bg-emerald-400 [&::-webkit-progress-bar]:bg-white/10 [&::-webkit-progress-value]:bg-emerald-400"
             />
             <p className="text-sm" role="status">
-              {job.state === "running" && `Copiando ${job.processed}/${job.total}…`}
+              {job.state === "running" && `${job.qualidade ? "Processando" : "Copiando"} ${job.processed}/${job.total}…`}
               {job.state === "completed" && "Exportação concluída."}
               {job.state === "cancelled" && "Exportação cancelada."}
               {job.state === "failed" && "A exportação falhou."}
               {" "}
               <span className="text-zinc-400">
                 {job.copiadas} copiada(s) ({formatBytes(job.bytes_copiados)})
+                {job.convertidas > 0 && ` · ${job.convertidas} convertida(s) para MP3 ${job.qualidade === "v0" ? "VBR V0" : `${job.qualidade} kbps`}`}
                 {job.ignoradas > 0 && ` · ${job.ignoradas} já estava(m) lá`}
                 {job.m3u && ` · ${job.m3u}`}
               </span>

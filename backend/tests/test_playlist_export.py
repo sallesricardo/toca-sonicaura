@@ -219,3 +219,144 @@ def test_only_library_managers_export(monkeypatch):
     assert client.get("/api/playlists/export-info").status_code == 401
     job = client.post(f"/api/playlists/{pl['id']}/export", json={}, headers=admin)
     assert job.status_code == 202 and client.get(f"/api/playlists/exports/{job.json()['id']}", headers=admin).status_code == 200
+
+
+# ---------- conversão para MP3 ----------
+
+import io  # noqa: E402
+import subprocess  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+import wave  # noqa: E402
+
+from mutagen.id3 import ID3  # noqa: E402
+from mutagen.mp3 import MP3  # noqa: E402
+
+needs_ffmpeg = pytest.mark.skipif(not playlist_export.ffmpeg_path(), reason="ffmpeg não instalado")
+
+
+def _wav(seconds=2.0) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(44100)
+        w.writeframes(os.urandom(4 * int(44100 * seconds)))  # ruído: o MP3 não encolhe por ser silêncio
+    return buf.getvalue()
+
+
+def _real_mp3() -> bytes:
+    out = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=1", "-f", "mp3", "-"], capture_output=True, check=True
+    )
+    return out.stdout
+
+
+@needs_ffmpeg
+def test_converts_non_mp3_to_mp3_and_copies_mp3_untouched():
+    tag = uuid.uuid4().hex[:6]
+    original_mp3 = _real_mp3()
+    w = _track(f"Onda {tag}", artista="Som", content=_wav(), ext="wav", dur=2.0)
+    m = _track(f"Mp3 {tag}", content=original_mp3, ext="mp3", dur=1.0)
+    pl = _playlist([w, m])
+    job = _export(pl, subpasta=f"cv-{tag}", converter=True, qualidade="256").json()
+    assert job["state"] == "completed" and job["erros"] == [], job
+    assert (job["copiadas"], job["convertidas"], job["qualidade"]) == (2, 1, "256")
+    dest = job["destino"]
+    assert _files(dest) == [f"01 - Som - Onda {tag}.mp3", f"02 - Banda - Mp3 {tag}.mp3", job["m3u"]]
+    converted = os.path.join(dest, f"01 - Som - Onda {tag}.mp3")
+    info = MP3(converted).info
+    assert abs(info.bitrate - 256000) < 2000 and 1.8 < info.length < 2.3
+    tags = ID3(converted)
+    assert str(tags["TIT2"]) == f"Onda {tag}" and str(tags["TPE1"]) == "Som" and str(tags["TALB"]) == "Disco"
+    assert tags.version[:2] == (2, 3)  # ID3v2.3: o que os aparelhos antigos leem melhor
+    with open(os.path.join(dest, f"02 - Banda - Mp3 {tag}.mp3"), "rb") as fh:
+        assert fh.read() == original_mp3  # MP3 não é recodificado
+    assert "01 - Som - Onda" in open(os.path.join(dest, job["m3u"]), encoding="utf-8").read()
+    assert not [f for f in _files(dest) if f.endswith(".part")]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("quality,expected", [("128", 128000), ("320", 320000)])
+def test_quality_setting_is_applied(quality, expected):
+    tag = uuid.uuid4().hex[:6]
+    pl = _playlist([_track(f"Q {tag}", content=_wav(), ext="wav", dur=2.0)])
+    job = _export(pl, subpasta=f"q-{tag}", converter=True, qualidade=quality, m3u=False).json()
+    (name,) = _files(job["destino"])
+    assert abs(MP3(os.path.join(job["destino"], name)).info.bitrate - expected) < 2000
+
+
+@needs_ffmpeg
+def test_v0_is_variable_bitrate():
+    tag = uuid.uuid4().hex[:6]
+    pl = _playlist([_track(f"V {tag}", content=_wav(), ext="wav", dur=2.0)])
+    job = _export(pl, subpasta=f"v-{tag}", converter=True, qualidade="v0", m3u=False).json()
+    assert job["state"] == "completed" and job["qualidade"] == "v0" and job["convertidas"] == 1
+
+
+def test_without_converter_other_formats_are_copied_as_they_are():
+    tag = uuid.uuid4().hex[:6]
+    pl = _playlist([_track(f"W {tag}", content=b"RIFFxxxx", ext="wav")])
+    job = _export(pl, subpasta=f"nc-{tag}", m3u=False).json()
+    assert job["convertidas"] == 0 and job["qualidade"] is None
+    assert _files(job["destino"]) == [f"01 - Banda - W {tag}.wav"]
+
+
+@needs_ffmpeg
+def test_conversion_rerun_skips_converted_files_that_are_newer_than_the_source():
+    tag = uuid.uuid4().hex[:6]
+    pl = _playlist([_track(f"R {tag}", content=_wav(), ext="wav", dur=2.0)])
+    first = _export(pl, subpasta=f"rr-{tag}", converter=True, m3u=False).json()
+    again = _export(pl, subpasta=f"rr-{tag}", converter=True, m3u=False).json()
+    assert (first["convertidas"], again["convertidas"], again["ignoradas"], again["copiadas"]) == (1, 0, 1, 0)
+
+
+@needs_ffmpeg
+def test_unreadable_source_is_reported_and_the_rest_continues():
+    tag = uuid.uuid4().hex[:6]
+    bad = _track(f"Quebrado {tag}", content=b"isto nao e audio" * 10, ext="flac", dur=2.0)
+    ok = _track(f"Bom {tag}", content=_wav(), ext="wav", dur=2.0)
+    job = _export(_playlist([bad, ok]), subpasta=f"bad-{tag}", converter=True).json()
+    assert job["state"] == "completed" and job["convertidas"] == 1 and len(job["erros"]) == 1 and "Quebrado" in job["erros"][0]
+    assert _files(job["destino"])[0].startswith("02 - ") and not [f for f in _files(job["destino"]) if f.endswith(".part")]
+
+
+def test_space_check_uses_the_converted_size_estimate(monkeypatch):
+    tag = uuid.uuid4().hex[:6]
+    # arquivo minúsculo, mas 5 min de duração: ~9,6 MB em MP3 256k
+    pl = _playlist([_track(f"Longa {tag}", content=b"x" * 10, ext="flac", dur=300.0)])
+    real = playlist_export.shutil.disk_usage
+    monkeypatch.setattr(playlist_export.shutil, "disk_usage", lambda p: real(p)._replace(free=1_000_000))
+    assert _export(pl, subpasta=f"sp1-{tag}", m3u=False).status_code == 202  # copiar 10 bytes cabe
+    r = _export(pl, subpasta=f"sp2-{tag}", converter=True, m3u=False)
+    assert r.status_code == 409 and "Espaço insuficiente" in r.json()["detail"]
+
+
+def test_conversion_validation(monkeypatch):
+    pl = _playlist([_track("Qualquer", ext="flac")])
+    assert _export(pl, converter=True, qualidade="999").status_code == 422
+    monkeypatch.setattr(playlist_export, "ffmpeg_path", lambda: None)
+    r = _export(pl, converter=True)
+    assert r.status_code == 503 and "ffmpeg" in r.json()["detail"]
+    assert _export(pl, subpasta="sem-conversao", m3u=False).status_code == 202  # sem converter não precisa dele
+
+
+def test_cancel_stops_a_running_conversion(monkeypatch, tmp_path):
+    fake = tmp_path / "ffmpeg"
+    fake.write_text("#!/bin/sh\nexec sleep 30\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(playlist_export, "ffmpeg_path", lambda: str(fake))
+    monkeypatch.setattr(playlist_export, "_spawn", lambda fn, *a: threading.Thread(target=fn, args=a, daemon=True).start())
+    tag = uuid.uuid4().hex[:6]
+    pl = _playlist([_track(f"Lenta {tag}", content=b"x" * 10, ext="flac", dur=60.0), _track(f"Outra {tag}", ext="flac")])
+    job = _export(pl, subpasta=f"cc-{tag}", converter=True).json()
+    time.sleep(1.2)  # o "ffmpeg" falso está dormindo
+    assert client.get(f"/api/playlists/exports/{job['id']}").json()["state"] == "running"
+    client.post(f"/api/playlists/exports/{job['id']}/cancel")
+    for _ in range(40):
+        state = client.get(f"/api/playlists/exports/{job['id']}").json()
+        if state["state"] != "running":
+            break
+        time.sleep(0.25)
+    assert state["state"] == "cancelled" and state["copiadas"] == 0 and state["processed"] == 0
+    assert [f for f in os.listdir(job["destino"]) if f.endswith(".part")] == []

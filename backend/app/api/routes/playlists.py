@@ -79,10 +79,12 @@ def export_playlist(
 ):
     """Copia os arquivos da playlist para uma subpasta de EXPORT_DIR (em segundo plano; veja `/exports/{id}`)."""
     pl = svc.get_playlist(db, playlist_id)
-    job = playlist_export.start_export(db, pl, payload.subpasta, payload.numerar, payload.m3u)
+    job = playlist_export.start_export(
+        db, pl, payload.subpasta, payload.numerar, payload.m3u, payload.converter, payload.qualidade
+    )
     audit.record(
         db, "playlist_exported", username=_who(user), target=pl.nome,
-        detail={"faixas": job.total, "destino": job.destino}, ip=client_ip(request),
+        detail={"faixas": job.total, "destino": job.destino, "mp3": job.qualidade}, ip=client_ip(request),
     )
     return playlist_export.snapshot(job)
 

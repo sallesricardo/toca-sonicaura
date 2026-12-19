@@ -89,7 +89,39 @@ export type ExportJob = {
   erros: string[];
   erro_fatal: string | null;
   m3u: string | null;
+  /** das copiadas, quantas foram convertidas para MP3 */
+  convertidas: number;
+  qualidade: string | null;
 };
+
+export const QUALIDADES = [
+  { valor: "128", rotulo: "128 kbps (menor)", kbps: 128 },
+  { valor: "192", rotulo: "192 kbps", kbps: 192 },
+  { valor: "256", rotulo: "256 kbps (padrão)", kbps: 256 },
+  { valor: "320", rotulo: "320 kbps (maior)", kbps: 320 },
+  { valor: "v0", rotulo: "VBR V0 (~245 kbps)", kbps: 245 },
+] as const;
+
+/** Estimativa (igual à do servidor) do que a exportação vai ocupar; `convertidas` = quantas faixas viram MP3. */
+export function estimateExport(
+  itens: PlaylistItem[],
+  converter: boolean,
+  qualidade: string,
+): { bytes: number; convertidas: number } {
+  const kbps = QUALIDADES.find((q) => q.valor === qualidade)?.kbps ?? 256;
+  let bytes = 0;
+  let convertidas = 0;
+  for (const { track } of itens) {
+    const size = track.tamanho_bytes ?? 0;
+    if (converter && (track.formato ?? "").toLowerCase() !== "mp3") {
+      convertidas += 1;
+      bytes += track.duracao_segundos ? Math.round(track.duracao_segundos * kbps * 125) : Math.round(size * 0.4);
+    } else {
+      bytes += size;
+    }
+  }
+  return { bytes, convertidas };
+}
 
 export async function fetchExportInfo(signal?: AbortSignal): Promise<ExportInfo> {
   const res = await apiFetch("/api/playlists/export-info", { signal, cache: "no-store" });
@@ -99,7 +131,7 @@ export async function fetchExportInfo(signal?: AbortSignal): Promise<ExportInfo>
 
 export async function startExport(
   id: number,
-  opts: { subpasta: string; numerar: boolean; m3u: boolean },
+  opts: { subpasta: string; numerar: boolean; m3u: boolean; converter?: boolean; qualidade?: string },
 ): Promise<ExportJob> {
   const res = await apiFetch(`/api/playlists/${id}/export`, { method: "POST", headers: json, body: JSON.stringify(opts) });
   if (!res.ok) return fail(res, "Não foi possível iniciar a exportação");
