@@ -14,6 +14,11 @@ O usuário aponta o app para uma pasta de músicas local. O sistema indexa os ar
 
 ---
 
+## Documentação
+[https://toca-sonicaura-docs.onrender.com](https://toca-sonicaura-docs.onrender.com)
+
+---
+
 ## Status de Desenvolvimento das Funcionalidades
 
 ### Estrutura e Autenticação

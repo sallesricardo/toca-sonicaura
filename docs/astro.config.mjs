@@ -4,6 +4,7 @@ import starlight from "@astrojs/starlight";
 
 // https://starlight.astro.build/reference/configuration/
 export default defineConfig({
+  site: "https://toca-sonicaura-docs.onrender.com",
   integrations: [
     starlight({
       title: "Toca SonicAura",
