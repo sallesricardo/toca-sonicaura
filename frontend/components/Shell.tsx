@@ -441,6 +441,7 @@ export default function Shell({ initialMe = null, loginRequired = false, onLogou
         isFavorite={!!pq.current && !!favorites?.has(pq.current.id)}
         canFavorite={favorites !== null}
         onToggleFavorite={() => pq.current && void toggleFavorite(pq.current.id)}
+        onAddToPlaylist={(t) => setAddingTracks([t])}
         onPrev={pq.prev}
         onNext={() => pq.next()}
         onEnded={() => {

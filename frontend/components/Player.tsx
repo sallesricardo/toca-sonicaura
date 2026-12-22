@@ -39,6 +39,7 @@ type Props = {
   /** false = sem login: não há favoritas */
   canFavorite: boolean;
   onToggleFavorite: () => void;
+  onAddToPlaylist: (track: Track) => void;
   onPrev: () => void;
   onNext: () => void;
   /** Avança sozinho; devolve a faixa que passa a tocar (ou null no fim da fila) */
@@ -65,6 +66,7 @@ export default function Player({
   isFavorite,
   canFavorite,
   onToggleFavorite,
+  onAddToPlaylist,
   onPrev,
   onNext,
   onEnded,
@@ -270,6 +272,16 @@ export default function Player({
                   {error ?? track.artista_nome ?? "Artista Desconhecido"}
                 </p>
               </div>
+              {track.kind !== "podcast" && ( // episódios expiram em 15 dias: não entram em playlists
+              <button
+                onClick={() => onAddToPlaylist(track)}
+                aria-label={`Adicionar ${track.titulo} à playlist`}
+                title="Adicionar à playlist"
+                className="shrink-0 rounded-full p-2 text-zinc-500 transition hover:bg-white/10 hover:text-white"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h12v2H4zm0 4h12v2H4zm0 4h8v2H4zm13-1v3h-3v2h3v3h2v-3h3v-2h-3v-3z" /></svg>
+              </button>
+              )}
               {canFavorite && <FavoriteButton active={isFavorite} title={track.titulo} onToggle={onToggleFavorite} className="shrink-0" />}
             </>
           ) : (
