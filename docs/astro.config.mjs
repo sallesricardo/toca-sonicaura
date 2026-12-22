@@ -4,9 +4,6 @@ import starlight from "@astrojs/starlight";
 
 // https://starlight.astro.build/reference/configuration/
 export default defineConfig({
-  // Se for publicar (GitHub Pages, por exemplo), ajuste `site` e `base`:
-  // site: "https://SEU-USUARIO.github.io",
-  // base: "/toca-sonicaura",
   integrations: [
     starlight({
       title: "Toca SonicAura",
@@ -15,8 +12,13 @@ export default defineConfig({
       locales: {
         root: { label: "Português (Brasil)", lang: "pt-BR" },
       },
-      // social: [{ icon: "github", label: "GitHub", href: "https://github.com/SEU-USUARIO/toca-sonicaura" }],
-      // editLink: { baseUrl: "https://github.com/SEU-USUARIO/toca-sonicaura/edit/main/docs/" },
+      social: [
+        {
+          icon: "github",
+          label: "GitHub",
+          href: "https://github.com/sallesricardo/toca-sonicaura",
+        }
+      ],
       lastUpdated: true,
       tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 },
       sidebar: [
