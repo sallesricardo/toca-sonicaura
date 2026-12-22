@@ -62,3 +62,22 @@ test("aleatório com reprodução ativa: embaralha a fila e a faixa que toca con
   expect(queue[0]).toBe("Halo");
   expect([...queue].sort()).not.toEqual(queue);
 });
+
+test("clicar numa faixa com o aleatório ligado desliga o aleatório e a fila passa a ser as faixas seguintes", async ({ page }) => {
+  const { titles } = await prepare(page);
+  await page.getByRole("button", { name: "Ordem aleatória" }).click();
+  await expect(page.getByRole("button", { name: "Ordem aleatória" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Biblioteca", exact: true }).click();
+  const boxes = page.locator("button[aria-label^='Ações de ']");
+  await expect(boxes.nth(8)).toBeVisible();
+  const library = await boxes.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")!.replace("Ações de ", "")));
+  const pick = library[3];
+  await page.getByRole("button", { name: new RegExp(`^(▶ |\\d+ )${pick} `) }).first().click();
+  await expect(page.getByRole("button", { name: "Ordem aleatória" })).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Fila", exact: true }).click();
+  const queue = await titles();
+  expect(queue[0]).toBe(pick);
+  expect(queue.slice(0, 6)).toEqual(library.slice(3, 9)); // as seguintes, na ordem da lista
+});

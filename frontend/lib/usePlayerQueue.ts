@@ -60,6 +60,7 @@ export function usePlayerQueue() {
   // sem esperar o React renderizar (com a tela bloqueada o navegador atrasa a renderização
   // e o sistema pode suspender o áudio nesse intervalo).
   const stRef = useRef<State>(INITIAL);
+  const freshQueue = useRef(0); // invalida o sorteio da fila nova que ainda está chegando
   const setSt = useCallback((fn: (s: State) => State) => {
     stRef.current = fn(stRef.current);
     setState(stRef.current);
@@ -69,20 +70,15 @@ export function usePlayerQueue() {
 
   /** `source` = filtros da lista tocada (para o aleatório sortear entre toda a lista, não só o que está carregado). */
   const play = useCallback((track: Track, list: Track[], source: QueueSource | null = null) => {
-    setSt((s) => {
+    // clicar numa faixa para tocar desliga o aleatório: a fila volta a ser a ordem da lista, com as seguintes
+    freshQueue.current++;
+    setSt((prev) => {
+      const s = prev.shuffle ? { ...prev, shuffle: false } : prev;
       const i = list.findIndex((t) => t.id === track.id);
       if (i < 0) return go(s, { queue: [track], index: 0, source: null });
-      // aleatório ligado: a fila nova já nasce embaralhada, começando pela faixa clicada
-      if (s.shuffle) {
-        const sh = shuffleAll(list, i);
-        // com origem, a fila nasce com 31 e o servidor sorteia o resto aos poucos; sem origem (playlist) vai inteira
-        return source
-          ? go(s, { source: { ...source, sort: null, order: null, offset: null }, queue: sh.queue.slice(0, ORDERED_AHEAD + 1), index: sh.index })
-          : go(s, { source, ...sh });
-      }
       if (!source?.sort) return go(s, { queue: list, index: i, source }); // lista completa (playlist, álbum…)
       // clicou na que já era a próxima da mesma lista: só avança, mantendo o que já tocou
-      if (sameList(s.source, source) && s.queue[s.index + 1]?.id === track.id) return go(s, { index: s.index + 1 });
+      if (!prev.shuffle && sameList(s.source, source) && s.queue[s.index + 1]?.id === track.id) return go(s, { index: s.index + 1 });
       // fila normal: a clicada e as próximas da lista; o resto entra aos poucos
       const queue = list.slice(i, i + 1 + ORDERED_AHEAD);
       return go(s, { queue, index: 0, source: { ...source, offset: i + queue.length } });
@@ -209,8 +205,6 @@ export function usePlayerQueue() {
     },
     [setSt],
   );
-
-  const freshQueue = useRef(0);
 
   /**
    * Ligar: com reprodução ativa, embaralha a fila (a faixa atual fica no topo). Sem reprodução ativa (pausado
