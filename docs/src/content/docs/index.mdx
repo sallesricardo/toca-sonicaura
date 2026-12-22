@@ -1,0 +1,31 @@
+---
+title: Toca SonicAura
+description: Gerencie e ouça a música que já está no seu computador, pelo navegador.
+template: splash
+hero:
+  tagline: Seu acervo de músicas e podcasts, num app web seu — sem nuvem, sem assinatura.
+  actions:
+    - text: Começar
+      link: /primeiros-passos/visao-geral/
+      icon: right-arrow
+    - text: Guia de uso
+      link: /guia/biblioteca/
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+<CardGrid stagger>
+  <Card title="Ouça e organize" icon="rocket">
+    Indexação incremental da pasta de músicas, streaming com *seek*, fila no servidor, aleatório de verdade e atalhos de teclado.
+  </Card>
+  <Card title="Cuide da biblioteca" icon="setting">
+    Edição de metadados gravada nos arquivos, capas, detecção de duplicatas (inclusive por impressão sonora) e organização automática com pré-visualização.
+  </Card>
+  <Card title="Playlists e pendrive" icon="document">
+    Playlists com duração e tamanho totais, e exportação para uma pasta (ou pendrive), com conversão opcional para MP3.
+  </Card>
+  <Card title="Podcasts" icon="star">
+    Cadastre o feed; os episódios novos baixam sozinhos, o "já ouvi" é de cada usuário e o disco se limpa em 15 dias.
+  </Card>
+</CardGrid>
